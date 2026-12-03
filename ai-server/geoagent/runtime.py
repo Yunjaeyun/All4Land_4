@@ -1,0 +1,72 @@
+"""에이전트 런타임: 레지스트리(정의) + 에이전트별 그래프(실행기).
+
+- 레지스트리는 **시작 때** 읽고 검증한다. 정의가 잘못되면 서버가 뜨지 않는다.
+- 그래프는 에이전트별로 **처음 쓸 때** 만들고 캐시한다. OpenAI 키가 없어도 `/agents`·`/health`는 동작하고,
+  `/chat`만 503을 돌려주게 하려는 것이다.
+- 모든 에이전트가 체크포인터 하나를 같이 쓰고, thread_id를 `<agent>:<session_id>`로 나눠
+  같은 session_id라도 에이전트끼리 대화가 섞이지 않게 한다.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any
+
+from langgraph.checkpoint.memory import InMemorySaver
+
+from geoagent.agent_spec import AgentSpec, AgentSpecError
+from geoagent.config import Settings
+from geoagent.graph import build_graph
+from geoagent.registry import AgentRegistry
+from geoagent.spatial_client import SpatialApiClient
+from geoagent.tools import build_tools
+
+GraphFactory = Callable[[AgentSpec], Any]
+
+RECURSION_LIMIT = 50
+
+
+class AgentRuntime:
+    def __init__(self, registry: AgentRegistry, graph_factory: GraphFactory, default_agent: str) -> None:
+        if default_agent not in registry:
+            raise AgentSpecError(f"기본 에이전트 '{default_agent}'의 정의가 없습니다. 가능한 값: {registry.names()}")
+        self.registry = registry
+        self.default_agent = default_agent
+        self._factory = graph_factory
+        self._graphs: dict[str, Any] = {}
+
+    def resolve(self, name: str | None) -> AgentSpec:
+        """이름(없으면 기본 에이전트)으로 정의를 찾는다. 없으면 `UnknownAgentError`."""
+        return self.registry.get(name or self.default_agent)
+
+    def graph(self, spec: AgentSpec) -> Any:
+        if spec.name not in self._graphs:
+            self._graphs[spec.name] = self._factory(spec)
+        return self._graphs[spec.name]
+
+
+def run_config(agent: str, session_id: str) -> dict[str, Any]:
+    return {"configurable": {"thread_id": f"{agent}:{session_id}"}, "recursion_limit": RECURSION_LIMIT}
+
+
+def build_default_runtime(settings: Settings) -> AgentRuntime:
+    """실제 구성: Spring 비동기 클라이언트 + 도구 + 레지스트리 + (지연) OpenAI LLM + 메모리 체크포인터."""
+    client = SpatialApiClient(settings.spatial_api_base_url, timeout=settings.spatial_api_timeout_seconds)
+    tools = build_tools(client)
+    registry = AgentRegistry.load(settings.agents_dir, available_tools=[t.name for t in tools])
+    checkpointer = InMemorySaver()
+
+    def factory(spec: AgentSpec) -> Any:
+        from langchain_openai import ChatOpenAI  # 테스트에서 import 비용·키 요구를 피하려고 지연 import
+
+        if not settings.has_openai_key:
+            raise RuntimeError("OPENAI_API_KEY가 설정되지 않았습니다. 저장소 루트 .env 또는 환경변수에 넣으세요.")
+        llm = ChatOpenAI(
+            model=spec.model or settings.openai_model,
+            api_key=settings.openai_api_key,
+            timeout=60,
+            max_retries=2,
+        )
+        return build_graph(llm, tools, spec, checkpointer=checkpointer)
+
+    return AgentRuntime(registry, factory, settings.default_agent)

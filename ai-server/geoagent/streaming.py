@@ -1,0 +1,81 @@
+"""`POST /chat/stream`의 SSE 이벤트 생성.
+
+LangGraph `astream`을 세 가지 모드로 동시에 듣는다.
+
+| stream_mode | 받는 것                                   | 내보내는 SSE 이벤트          |
+|-------------|-------------------------------------------|------------------------------|
+| `custom`    | tools 노드가 `get_stream_writer()`로 쓴 값 | `tool_start`, `tool_end`     |
+| `messages`  | agent 노드 LLM의 토큰(AIMessageChunk)     | `token`                      |
+| `values`    | 단계마다 전체 상태                          | (마지막 값으로) `done`        |
+
+이벤트 순서: `session` → (`tool_start` → `tool_end`)* → `token`* → `done`.
+도중에 예외가 나면 `error` 하나로 끝낸다. 도구 오류(ok=false)는 예외가 아니라 `tool_end(ok=false)`이고 스트림은 계속된다.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+from collections.abc import AsyncIterator
+from typing import Any
+
+from langchain_core.messages import AIMessage
+
+from geoagent.graph import new_turn_input
+from geoagent.runtime import run_config
+from geoagent.schemas import chat_response, message_text
+
+logger = logging.getLogger(__name__)
+
+STREAM_MODES = ["custom", "messages", "values"]
+ANSWER_NODE = "agent"
+
+Event = tuple[str, dict[str, Any]]
+
+
+async def chat_events(graph: Any, agent: str, session_id: str, message: str) -> AsyncIterator[Event]:
+    """(이벤트 이름, data) 쌍을 차례로 내보낸다. 예외를 밖으로 던지지 않고 `error` 이벤트로 끝낸다."""
+    yield "session", {"session_id": session_id, "agent": agent}
+
+    final_state: dict[str, Any] | None = None
+    try:
+        async for mode, chunk in graph.astream(
+            new_turn_input(message), run_config(agent, session_id), stream_mode=STREAM_MODES
+        ):
+            if mode == "custom":
+                if isinstance(chunk, dict) and "event" in chunk:
+                    yield chunk["event"], chunk["data"]
+            elif mode == "messages":
+                text = _answer_token(*chunk)
+                if text:
+                    yield "token", {"text": text}
+            elif mode == "values":
+                final_state = chunk
+    except Exception as exc:  # noqa: BLE001 - 스트림은 항상 정해진 이벤트로 끝나야 한다
+        logger.exception("chat stream failed (agent=%s, session=%s)", agent, session_id)
+        yield "error", {"message": f"답변을 만드는 중 오류가 발생했습니다 ({type(exc).__name__}). 잠시 후 다시 시도해 주세요."}
+        return
+
+    if final_state is None:
+        yield "error", {"message": "에이전트가 아무 결과도 내지 않았습니다."}
+        return
+    yield "done", chat_response(session_id, agent, final_state).model_dump()
+
+
+def _answer_token(message: Any, metadata: dict[str, Any]) -> str:
+    """agent 노드 LLM이 낸 텍스트 조각만 고른다. 도구 호출 조각·ToolMessage·사용자 입력은 버린다."""
+    if metadata.get("langgraph_node") != ANSWER_NODE or not isinstance(message, AIMessage):
+        return ""
+    if message.tool_calls or getattr(message, "tool_call_chunks", None):
+        return ""
+    return message_text(message)
+
+
+def format_sse(event: str, data: dict[str, Any]) -> str:
+    """SSE 한 건. data는 한 줄 JSON이라 줄바꿈 이스케이프가 필요 없다."""
+    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+
+async def sse_stream(graph: Any, agent: str, session_id: str, message: str) -> AsyncIterator[str]:
+    async for event, data in chat_events(graph, agent, session_id, message):
+        yield format_sse(event, data)

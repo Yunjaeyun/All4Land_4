@@ -1,0 +1,44 @@
+"""환경변수 설정.
+
+읽는 순서: 실제 환경변수 > 저장소 루트 `.env` > `ai-server/.env` > 기본값.
+API 키는 `SecretStr`로 감싸서 로그·repr에 값이 찍히지 않게 한다.
+"""
+
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic import SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+AI_SERVER_DIR = Path(__file__).resolve().parent.parent
+REPO_ROOT = AI_SERVER_DIR.parent
+DEFAULT_AGENTS_DIR = AI_SERVER_DIR / "agents"
+DEFAULT_AGENT = "geo-agent"
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        # 뒤에 있는 파일이 앞의 값을 덮어쓴다.
+        env_file=(REPO_ROOT / ".env", AI_SERVER_DIR / ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",  # 루트 .env의 POSTGRES_* 등 다른 키는 무시
+        env_ignore_empty=True,  # .env.example을 복사해 둔 빈 값(OPENAI_MODEL=)은 기본값을 쓴다
+    )
+
+    openai_api_key: SecretStr | None = None
+    # 저렴한 범용 모델. 바꾸려면 OPENAI_MODEL 환경변수를 지정한다.
+    openai_model: str = "gpt-5-mini"
+    spatial_api_base_url: str = "http://localhost:8080"
+    spatial_api_timeout_seconds: float = 10.0
+    # 에이전트 정의 폴더들(agents/<name>/agent.yaml + SOUL.md)이 있는 곳과 /chat의 기본 에이전트
+    agents_dir: Path = DEFAULT_AGENTS_DIR
+    default_agent: str = DEFAULT_AGENT
+
+    @property
+    def has_openai_key(self) -> bool:
+        return bool(self.openai_api_key and self.openai_api_key.get_secret_value().strip())
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

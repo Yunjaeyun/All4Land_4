@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "geoagent"
+version = "0.3.0"
+description = "SafeStay London GeoAgent - LangGraph AI server that calls the Spring spatial API"
+requires-python = ">=3.11"
+# 버전은 2026-12-03에 설치·테스트한 조합으로 고정한다.
+dependencies = [
+    "fastapi==0.165.0",
+    "uvicorn==0.55.0",
+    "langgraph==1.2.25",
+    "langgraph-checkpoint==4.3.2",
+    "langchain-core==1.8.5",
+    "langchain-openai==1.8.5",
+    "openai==3.63.0",
+    "httpx==0.29.0",
+    "pydantic==2.14.4",
+    "pydantic-settings==2.16.3",
+    "PyYAML==6.0.4",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest==9.2.0",
+    "respx==0.23.1",
+]
+
+[tool.setuptools]
+packages = ["geoagent"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = [
+    "ignore::DeprecationWarning:langsmith.*",
+]
