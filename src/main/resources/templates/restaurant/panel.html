@@ -34,6 +34,15 @@
         <label>평점 (0~5)
             <input name="rating" type="number" min="0" max="5" step="0.1">
         </label>
+        <div class="photo-field">
+            <span class="photo-field-title">사진 <small>선택 · 한 장 · jpg, png, webp · 5MB 이하</small></span>
+            <label class="photo-picker">
+                <input name="photo" type="file" accept="image/jpeg,image/png,image/webp">
+                <span id="restaurant-photo-label">사진 등록하기</span>
+            </label>
+            <img id="restaurant-photo-preview" class="restaurant-photo-preview" alt="" hidden>
+            <button id="restaurant-photo-clear" class="photo-clear" type="button" hidden>사진 지우기</button>
+        </div>
         <div class="actions">
             <button id="restaurant-form-cancel" class="button secondary" type="button">취소</button>
             <button id="restaurant-submit" class="button" type="submit">저장하기</button>
