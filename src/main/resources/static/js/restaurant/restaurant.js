@@ -47,50 +47,85 @@ async function initRestaurants(map) {
         return fallback;
     }
 
-    function infoContent(restaurant) {
-        const box = document.createElement("div");
+    function routeUrl(restaurant) {
+        return `https://www.google.com/maps/dir/?api=1&destination=${restaurant.latitude},${restaurant.longitude}`;
+    }
+
+    function starText(rating) {
+        if (rating == null) return "";
+        const full = Math.max(0, Math.min(5, Math.round(Number(rating))));
+        return "★".repeat(full) + "☆".repeat(5 - full);
+    }
+
+    function ratingText(rating) {
+        return rating == null ? "" : Number(rating).toFixed(1);
+    }
+
+
+    function infoContent(entry) {
+        const { restaurant } = entry;
+        const box = document.createElement("article");
         box.className = "restaurant-info";
 
-        const head = document.createElement("div");
-        head.className = "ri-head";
-        const title = document.createElement("strong");
+        const band = document.createElement("div");
+        band.className = `ri-band level-${restaurant.safetyLevel}`;
+        band.textContent = `치안 ${restaurant.safetyLevel}등급 · ${SAFETY_LABELS[restaurant.safetyLevel - 1]}`;
+
+        const body = document.createElement("div");
+        body.className = "ri-body";
+
+        const kicker = document.createElement("p");
+        kicker.className = "ri-kicker";
+        kicker.textContent = restaurant.cuisineType || "맛집";
+
+        const title = document.createElement("h3");
+        title.className = "ri-title";
         title.textContent = restaurant.name;
-        const safety = document.createElement("span");
-        safety.className = `ri-safety level-${restaurant.safetyLevel}`;
-        safety.textContent = `치안 ${restaurant.safetyLevel}등급 · ${SAFETY_LABELS[restaurant.safetyLevel - 1]}`;
-        head.append(title, safety);
-        box.append(head);
+
+        body.append(kicker, title);
+
+        if (restaurant.rating != null) {
+            const rating = document.createElement("p");
+            rating.className = "ri-rating";
+            rating.textContent = `${starText(restaurant.rating)} ${ratingText(restaurant.rating)}`;
+            body.append(rating);
+        }
 
         if (restaurant.address) {
             const address = document.createElement("p");
             address.className = "ri-address";
             address.textContent = restaurant.address;
-            box.append(address);
+            body.append(address);
         }
 
-        const tags = [restaurant.cuisineType, restaurant.rating != null ? `★ ${restaurant.rating}` : null].filter(Boolean);
-        if (tags.length) {
-            const row = document.createElement("div");
-            row.className = "ri-tags";
-            tags.forEach((tag) => {
-                const chip = document.createElement("span");
-                chip.className = "ri-tag";
-                chip.textContent = tag;
-                row.append(chip);
-            });
-            box.append(row);
-        }
-
-        const foot = document.createElement("div");
-        foot.className = "ri-foot";
-        const author = document.createElement("span");
+        const author = document.createElement("div");
         author.className = "ri-author";
-        author.textContent = restaurant.authorNickname ? `등록자 ${restaurant.authorNickname}` : "등록자 정보 없음";
-        const area = document.createElement("span");
-        area.className = "ri-area";
-        area.textContent = restaurant.lsoaName || "";
-        foot.append(author, area);
-        box.append(foot);
+        author.textContent = restaurant.authorNickname ? `작성자 ${restaurant.authorNickname}` : "작성자 정보 없음";
+        body.append(author);
+
+        if (restaurant.lsoaName) {
+            const area = document.createElement("p");
+            area.className = "ri-area";
+            area.textContent = restaurant.lsoaName;
+            body.append(area);
+        }
+
+        const route = document.createElement("a");
+        route.className = "ri-route";
+        route.href = routeUrl(restaurant);
+        route.target = "_blank";
+        route.rel = "noopener noreferrer";
+        route.textContent = "길찾기";
+
+        box.append(band, body, route);
+        if (restaurant.mine) {
+            const deleteButton = document.createElement("button");
+            deleteButton.type = "button";
+            deleteButton.className = "ri-delete";
+            deleteButton.textContent = "맛집 삭제";
+            deleteButton.addEventListener("click", () => deleteRestaurant(entry, deleteButton));
+            box.append(deleteButton);
+        }
         return box;
     }
 
@@ -110,7 +145,7 @@ async function initRestaurants(map) {
     }
 
     function openInfo(entry) {
-        infoWindow.setContent(infoContent(entry.restaurant));
+        infoWindow.setContent(infoContent(entry));
         infoWindow.open({ map, anchor: entry.marker });
         openEntry = entry;
     }
@@ -118,32 +153,48 @@ async function initRestaurants(map) {
     function listItem(entry) {
         const { restaurant } = entry;
         const item = document.createElement("li");
+        item.className = "restaurant-card";
         const focusButton = document.createElement("button");
-        const name = document.createElement("strong");
-        const sub = document.createElement("span");
-        const author = document.createElement("span");
         focusButton.type = "button";
         focusButton.className = "restaurant-item";
+
+        const top = document.createElement("span");
+        top.className = "rc-top";
+        const kicker = document.createElement("span");
+        kicker.className = "rc-kicker";
+        kicker.textContent = restaurant.cuisineType || "맛집";
+        const stars = document.createElement("span");
+        stars.className = "rc-stars";
+        stars.textContent = restaurant.rating != null ? `${starText(restaurant.rating)} ${ratingText(restaurant.rating)}` : "평점 없음";
+        top.append(kicker, stars);
+
+        const name = document.createElement("strong");
+        name.className = "rc-title";
         name.textContent = restaurant.name;
-        sub.textContent = detailText(restaurant) || restaurant.address;
-        author.textContent = restaurant.authorNickname ? `등록자 ${restaurant.authorNickname}` : "등록자 정보 없음";
-        focusButton.append(name, sub, author);
+
+        const address = document.createElement("span");
+        address.className = "rc-address";
+        address.textContent = restaurant.address || "";
+
+        const meta = document.createElement("span");
+        meta.className = "rc-meta";
+        const author = document.createElement("span");
+        author.className = "rc-author";
+        author.textContent = restaurant.authorNickname ? `작성자 ${restaurant.authorNickname}` : "작성자 정보 없음";
+        const safety = document.createElement("span");
+        safety.className = `rc-safety level-${restaurant.safetyLevel}`;
+        safety.textContent = `치안 ${restaurant.safetyLevel}등급`;
+        meta.append(author, safety);
+
+        focusButton.append(top, name, address, meta);
         focusButton.addEventListener("click", () => {
             showMarkers();
             map.panTo(entry.marker.getPosition());
             if (map.getZoom() < 15) map.setZoom(15);
             openInfo(entry);
         });
+
         item.append(focusButton);
-        if (restaurant.mine) {
-            const deleteButton = document.createElement("button");
-            deleteButton.type = "button";
-            deleteButton.className = "button danger";
-            deleteButton.textContent = "삭제";
-            deleteButton.setAttribute("aria-label", `${restaurant.name} 삭제`);
-            deleteButton.addEventListener("click", () => deleteRestaurant(entry, deleteButton));
-            item.append(deleteButton);
-        }
         return item;
     }
 
@@ -168,9 +219,74 @@ async function initRestaurants(map) {
         syncListState();
     }
 
+    function askConfirm({ title, description, confirmLabel }) {
+        return new Promise((resolve) => {
+            const overlay = document.createElement("div");
+            overlay.className = "rm-overlay";
+            const dialog = document.createElement("div");
+            dialog.className = "rm-dialog";
+            dialog.setAttribute("role", "alertdialog");
+            dialog.setAttribute("aria-modal", "true");
+            dialog.setAttribute("aria-labelledby", "rm-title");
+            dialog.setAttribute("aria-describedby", "rm-desc");
+
+            const icon = document.createElement("span");
+            icon.className = "rm-icon";
+            icon.setAttribute("aria-hidden", "true");
+            icon.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>';
+
+            const heading = document.createElement("p");
+            heading.id = "rm-title";
+            heading.className = "rm-title";
+            heading.textContent = title;
+
+            const desc = document.createElement("p");
+            desc.id = "rm-desc";
+            desc.className = "rm-desc";
+            desc.textContent = description;
+
+            const actions = document.createElement("div");
+            actions.className = "rm-actions";
+            const cancel = document.createElement("button");
+            cancel.type = "button";
+            cancel.className = "rm-btn";
+            cancel.textContent = "취소";
+            const ok = document.createElement("button");
+            ok.type = "button";
+            ok.className = "rm-btn danger";
+            ok.textContent = confirmLabel;
+
+            const close = (result) => {
+                document.removeEventListener("keydown", onKey);
+                overlay.remove();
+                resolve(result);
+            };
+            const onKey = (event) => {
+                if (event.key === "Escape") close(false);
+            };
+            cancel.addEventListener("click", () => close(false));
+            ok.addEventListener("click", () => close(true));
+            overlay.addEventListener("click", (event) => {
+                if (event.target === overlay) close(false);
+            });
+            document.addEventListener("keydown", onKey);
+
+            actions.append(cancel, ok);
+            dialog.append(icon, heading, desc, actions);
+            overlay.append(dialog);
+            document.body.append(overlay);
+            cancel.focus();
+        });
+    }
+
     async function deleteRestaurant(entry, button) {
         const { restaurant } = entry;
-        if (!confirm(`'${restaurant.name}'을(를) 삭제할까요?`)) return;
+        const ok = await askConfirm({
+            title: "맛집을 삭제할까요?",
+            description: `'${restaurant.name}'을(를) 삭제하면 다른 사람들도 이 맛집을 볼 수 없어요. 삭제한 뒤에는 되돌릴 수 없어요.`,
+            confirmLabel: "삭제하기"
+        });
+        if (!ok) return;
         button.disabled = true;
         try {
             const response = await fetch(`/api/restaurants/${restaurant.id}`, {

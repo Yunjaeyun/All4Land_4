@@ -26,30 +26,11 @@
 .restaurant-form .actions { display: flex; justify-content: flex-end; gap: 8px; }
 .restaurant-message { margin: 10px 0 0; color: var(--sage); font-size: 12px; }
 .restaurant-message.error { color: var(--warn); }
-.restaurant-info { width: 240px; max-width: 260px; color: var(--ink); font-size: 12px; line-height: 1.5; }
-.restaurant-info .ri-head { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
-.restaurant-info strong { display: block; font-size: 16px; font-weight: 700; line-height: 1.3; }
-.restaurant-info .ri-safety { display: inline-flex; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; }
-.restaurant-info .ri-safety.level-1, .restaurant-info .ri-safety.level-2 { background: #e6f0ea; color: #3d6b4f; }
-.restaurant-info .ri-safety.level-3 { background: #f6efd9; color: #7a5a16; }
-.restaurant-info .ri-safety.level-4 { background: #f8e6d8; color: #a4541f; }
-.restaurant-info .ri-safety.level-5 { background: #f8e4e8; color: #a13a52; }
-.restaurant-info .ri-address { margin: 8px 0 0; color: var(--ink-2); font-size: 12px; }
-.restaurant-info .ri-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-.restaurant-info .ri-tag { padding: 3px 9px; border-radius: 999px; background: var(--field); color: var(--ink-2); font-size: 11px; }
-.restaurant-info .ri-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--seg); font-size: 11px; }
-.restaurant-info .ri-author { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); font-weight: 500; }
-.restaurant-info .ri-area { flex: 0 0 auto; color: var(--ink-3); }
 .restaurant-list-section { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--seg); }
 .restaurant-list-section h2 { margin: 0 0 10px; color: var(--ink); font-size: 15px; font-weight: 700; }
 .restaurant-list-section h2 span { color: var(--ink-3); font-weight: 400; }
 .restaurant-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .restaurant-list li { display: flex; align-items: center; gap: 8px; }
-.restaurant-list .restaurant-item { flex: 1; min-width: 0; padding: 12px; border: 1px solid var(--line-2); border-radius: 16px; background: #ffffff; color: var(--ink); cursor: pointer; font: inherit; text-align: left; }
-.restaurant-list .restaurant-item:hover { border-color: var(--sage); }
-.restaurant-list .restaurant-item strong, .restaurant-list .restaurant-item span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.restaurant-list .restaurant-item strong { font-size: 13px; font-weight: 500; }
-.restaurant-list .restaurant-item span { margin-top: 2px; color: var(--ink-3); font-size: 11px; }
 .restaurant-empty { margin: 0; color: var(--ink-3); font-size: 12px; }
 .layer-toggle { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--field); color: var(--ink); cursor: pointer; font-size: 13px; font-weight: 500; }
 .layer-toggle:has(input:checked) { border-color: var(--sage); background: #ffffff; font-weight: 700; }
@@ -62,3 +43,57 @@
 .restaurant-panel .restaurant-scope > .button:hover { color: var(--ink-2); }
 .restaurant-panel .restaurant-scope > .button[aria-pressed="true"] { background: #ffffff; color: var(--ink); font-weight: 700; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08); }
 .restaurant-panel .restaurant-scope > .button:focus-visible { outline: 2px solid var(--sage); outline-offset: 1px; }
+
+/* 길찾기 링크 */
+.restaurant-list .restaurant-route { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; min-height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: #ffffff; color: var(--sage); font-size: 12px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+.restaurant-list .restaurant-route:hover { border-color: var(--sage); }
+.restaurant-list .restaurant-route:focus-visible { outline: 2px solid var(--sage); outline-offset: 2px; }
+
+/* 맛집 카드: 블로그 글처럼 정리 */
+.restaurant-list .restaurant-item { display: flex; flex: 1; flex-direction: column; gap: 6px; min-width: 0; padding: 14px 14px 12px; border: 1px solid var(--line-2); border-radius: 16px; background: #ffffff; box-shadow: 0 1px 2px rgba(60, 50, 30, 0.05); color: var(--ink); cursor: pointer; font: inherit; text-align: left; }
+.restaurant-list .restaurant-item:hover { border-color: var(--sage); box-shadow: 0 4px 12px rgba(60, 50, 30, 0.08); }
+.restaurant-list .rc-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.restaurant-list .rc-kicker { overflow: hidden; color: var(--sage); font-size: 11px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.restaurant-list .rc-stars { flex: 0 0 auto; color: #b7892a; font-size: 11px; white-space: nowrap; }
+.restaurant-list .rc-title { display: block; overflow: hidden; color: var(--ink); font-size: 15px; font-weight: 700; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+.restaurant-list .rc-address { display: block; overflow: hidden; color: var(--ink-3); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.restaurant-list .rc-meta { display: flex; align-items: center; gap: 6px; min-width: 0; margin-top: 4px; color: var(--ink-2); font-size: 11px; }
+.restaurant-list .rc-author { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.restaurant-list .rc-safety { flex: 0 0 auto; margin-left: auto; padding: 2px 8px; border-radius: 999px; font-size: 10px; font-weight: 700; white-space: nowrap; }
+.restaurant-list .rc-avatar, .restaurant-info .ri-avatar { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; border-radius: 50%; background: var(--seg); color: var(--sage); font-weight: 700; }
+.restaurant-list .rc-avatar { width: 20px; height: 20px; font-size: 10px; }
+
+/* 안전 등급 색 (목록·정보창 공통) */
+.rc-safety.level-1, .rc-safety.level-2, .ri-band.level-1, .ri-band.level-2 { background: #e6f0ea; color: #3d6b4f; }
+.rc-safety.level-3, .ri-band.level-3 { background: #f6efd9; color: #7a5a16; }
+.rc-safety.level-4, .ri-band.level-4 { background: #f8e6d8; color: #a4541f; }
+.rc-safety.level-5, .ri-band.level-5 { background: #f8e4e8; color: #a13a52; }
+
+/* 정보창: 블로그 글처럼 */
+.restaurant-info { width: 260px; max-width: 280px; color: var(--ink); font-size: 12px; line-height: 1.55; }
+.restaurant-info .ri-band { display: inline-flex; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+.restaurant-info .ri-kicker { margin: 10px 0 0; color: var(--sage); font-size: 11px; font-weight: 700; }
+.restaurant-info .ri-title { margin: 2px 0 0; color: var(--ink); font-size: 18px; font-weight: 700; line-height: 1.3; }
+.restaurant-info .ri-rating { margin: 6px 0 0; color: #b7892a; font-size: 12px; }
+.restaurant-info .ri-address { margin: 8px 0 0; color: var(--ink-2); }
+.restaurant-info .ri-author { display: flex; align-items: center; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); color: var(--ink-2); font-weight: 500; }
+.restaurant-info .ri-avatar { width: 22px; height: 22px; font-size: 11px; }
+.restaurant-info .ri-area { margin: 6px 0 0; color: var(--ink-3); font-size: 11px; }
+.restaurant-info .ri-route { display: block; margin-top: 12px; padding: 9px 0; border-radius: 10px; background: var(--sage); color: #ffffff; font-size: 12px; font-weight: 600; text-align: center; text-decoration: none; }
+.restaurant-info .ri-route:hover { filter: brightness(1.08); }
+
+/* 삭제 확인 모달 */
+.rm-overlay { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(30, 26, 20, 0.4); }
+.rm-dialog { width: 100%; max-width: 340px; padding: 26px 22px 20px; border-radius: 20px; background: #ffffff; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.22); text-align: center; }
+.rm-icon { display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; margin: 0 auto 14px; border-radius: 50%; background: #f8e4e8; color: var(--warn); }
+.rm-title { margin: 0; color: var(--ink); font-size: 17px; font-weight: 700; line-height: 1.35; }
+.rm-desc { margin: 10px 0 0; color: var(--ink-2); font-size: 13px; line-height: 1.6; word-break: keep-all; }
+.rm-actions { display: flex; gap: 8px; margin-top: 22px; }
+.rm-btn { flex: 1; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 12px; background: #f7f5f0; color: var(--ink-2); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.rm-btn.danger { border-color: var(--warn); background: var(--warn); color: #ffffff; }
+.rm-btn:hover { filter: brightness(0.97); }
+.rm-btn:focus-visible { outline: 2px solid var(--sage); outline-offset: 2px; }
+
+/* 정보창 안의 삭제 버튼 (내 맛집만) */
+.restaurant-info .ri-delete { display: block; width: 100%; margin-top: 8px; padding: 8px 0; border: 1px solid #e6c3bb; border-radius: 10px; background: #ffffff; color: var(--warn); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.restaurant-info .ri-delete:disabled { cursor: not-allowed; opacity: 0.5; }
