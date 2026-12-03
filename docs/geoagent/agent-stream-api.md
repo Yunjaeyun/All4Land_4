@@ -173,7 +173,22 @@ data: {"message": "답변을 만드는 중 오류가 발생했습니다 (APIConn
 
 ### 브라우저에서 읽기
 
-브라우저 `EventSource`는 GET만 되므로 **`fetch` + `ReadableStream`**으로 읽는다.
+> **4일 차부터 브라우저는 AI 서버(8000)를 직접 부르지 않고 Spring 중계 `POST /api/agent/chat/stream`을 부른다.**
+> 본문·SSE 형식은 이 문서와 똑같고, Spring이 앞에서 다음을 더 한다 (자세한 내용은 `day4-work-log.md`).
+>
+> | 상태 | 원인 | 본문 |
+> |---|---|---|
+> | 401 | 로그인 안 함 | 없음 |
+> | 403 | CSRF 헤더 없음 (`csrf.js`의 `csrfHeaders()`를 붙인다) | 없음 |
+> | 400 | `message` 공백·2000자 초과, `session_id`·`agent` 형식 오류 (AI 서버까지 가지 않음) | `{"message": "…"}` |
+> | 429 | 로그인 세션당 분당 호출 수 초과 (`geoagent.chat.requests-per-minute`, 기본 10) + `Retry-After` 헤더 | `{"message": "…"}` |
+> | 502 | AI 서버 연결 실패, 또는 JSON이 아닌 AI 서버 오류 | `{"message": "…"}` |
+> | 404 / 422 / 503 | AI 서버 오류를 상태·본문 그대로 전달 | `{"detail": …}` |
+>
+> - `session_id`는 **그 로그인 세션이 시작한 대화만** 이어 쓸 수 있다. 모르는 값을 보내면 Spring이 새 ID로 바꾸고, 새 ID는 `session` 이벤트로 온다.
+> - 실제 화면 코드: `src/main/resources/static/js/agent-chat/stream.js` (아래 예시보다 꼼꼼한 SSE 해석기).
+
+브라우저 `EventSource`는 GET만 되므로 **`fetch` + `ReadableStream`**으로 읽는다. (아래는 AI 서버 직접 호출 예시)
 
 ```js
 async function streamChat({ message, sessionId, agent }, handlers) {
@@ -218,8 +233,7 @@ async function streamChat({ message, sessionId, agent }, handlers) {
 | `done` | 말풍선을 `answer`로 확정, `lsoa_codes`·`boroughs`로 지도 강조, 입력창 다시 활성화 |
 | `error` | 말풍선에 `message` 표시, 입력창 다시 활성화 |
 
-CORS: 지금 AI 서버에는 CORS 설정이 없다. 화면을 Spring(8080)에서 띄우고 AI 서버(8000)를 직접 부르면 막히므로,
-4일 차에 AI 서버에 `CORSMiddleware`(허용 출처 `http://localhost:8080`)를 넣거나 Spring에서 프록시해야 한다.
+CORS: AI 서버에는 CORS 설정이 없다. 4일 차에 Spring 중계로 정해서 브라우저는 같은 출처(8080)만 부르므로 CORS가 필요 없다.
 
 ## 5. `GET /health`
 
