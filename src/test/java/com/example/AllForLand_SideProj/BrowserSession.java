@@ -45,6 +45,26 @@ final class BrowserSession implements AutoCloseable {
         return client.send(request, HttpResponse.BodyHandlers.ofString());
     }
 
+    /** sendJson과 같지만 본문을 스트림으로 받는다 (SSE를 도착하는 대로 읽을 때). */
+    HttpResponse<java.io.InputStream> streamJson(String path, String body) throws Exception {
+        if (csrfToken == null) refreshCsrf();
+        var request = HttpRequest.newBuilder(URI.create(base + path))
+                .header("Content-Type", "application/json")
+                .header(csrfHeader, csrfToken)
+                .POST(HttpRequest.BodyPublishers.ofString(body))
+                .build();
+        return client.send(request, HttpResponse.BodyHandlers.ofInputStream());
+    }
+
+    /** CSRF 헤더 없이 JSON을 POST한다 (CSRF 검사가 걸리는지 확인용). */
+    HttpResponse<String> postJsonWithoutCsrf(String path, String body) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create(base + path))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(body))
+                .build();
+        return client.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
     /** 폼 로그인. 성공하면 세션이 바뀌므로 CSRF 토큰도 새로 받는다. */
     void login(String username, String password) throws Exception {
         refreshCsrf();
