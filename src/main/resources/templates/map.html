@@ -10,6 +10,7 @@
     <link rel="stylesheet" th:href="@{/css/custom-layer/panel.css}">
     <link rel="stylesheet" th:href="@{/css/restaurant/panel.css}">
     <link rel="stylesheet" th:href="@{/css/accommodation/panel.css}">
+    <link rel="stylesheet" th:href="@{/css/agent-chat/panel.css}">
     <style>
         :root { color-scheme: light; font-family: Arial, "Noto Sans KR", sans-serif; }
         * { box-sizing: border-box; }
@@ -107,6 +108,7 @@
 <aside th:replace="~{restaurant/panel :: panel}"></aside>
 <aside th:replace="~{accommodation/panel :: panel}"></aside>
 <aside th:replace="~{accommodation/panel :: results}"></aside>
+<aside th:replace="~{agent-chat/panel :: panel}"></aside>
 <div id="map" aria-label="런던 안전한 동네 지도"></div>
 <script th:src="@{/js/csrf.js}"></script>
 <script th:src="@{/js/custom-layer/panel.js}"></script>
@@ -115,6 +117,9 @@
 <script th:src="@{/js/custom-layer/ranking.js(v=4)}"></script>
 <script th:src="@{/js/restaurant/restaurant.js}"></script>
 <script th:src="@{/js/accommodation/accommodation.js}"></script>
+<script th:src="@{/js/agent-chat/stream.js}"></script>
+<script th:src="@{/js/agent-chat/highlight.js}"></script>
+<script th:src="@{/js/agent-chat/chat.js}"></script>
 <script th:src="@{/js/mobile.js}"></script>
 
 <script>
@@ -271,8 +276,8 @@
                 return;
             }
             const config = THEMES[activeTheme];
-            // 맛집 보기에서는 음식점 아이콘이 보이도록 주제도를 옅게 한다
-            const fillOpacity = document.body.dataset.activeMenu === "restaurant" ? 0.3 : 0.5;
+            // 맛집 보기에서는 음식점 아이콘이, AI 분석에서는 보라색 강조가 잘 보이도록 주제도를 옅게 한다
+            const fillOpacity = ["restaurant", "agent-chat"].includes(document.body.dataset.activeMenu) ? 0.3 : 0.5;
             map.data.setStyle((feature) => {
                 const level = feature.getProperty(config.levelProperty);
                 return {
@@ -301,7 +306,17 @@
             applyTheme(themeKey);
         }
 
+        // AI 분석 강조: 주제도를 읽기 전에 온 요청은 기억했다가 읽은 뒤 그린다. 강조는 AI 분석 메뉴에서만 보인다
+        let agentHighlight = null;
+        let pendingAgentHighlight = null;
+        const syncAgentHighlight = () => agentHighlight?.setVisible(document.body.dataset.activeMenu === "agent-chat");
+        window.addEventListener("agent-chat:highlight", (event) => {
+            if (agentHighlight) agentHighlight.show(event.detail);
+            else pendingAgentHighlight = event.detail;
+        });
+
         window.addEventListener("app:menu", () => {
+            syncAgentHighlight();
             if (activeTheme && metadata) applyTheme(activeTheme);
             else renderMapData();
         });
@@ -421,6 +436,9 @@
             const geojson = await loadSafetyData();
             metadata = geojson.metadata;
             map.data.addGeoJson(geojson);
+            agentHighlight = window.AgentChatHighlight.attach(map, geojson);
+            syncAgentHighlight();
+            if (pendingAgentHighlight) agentHighlight.show(pendingAgentHighlight);
             geojson.features.forEach((feature) => {
                 const borough = feature.properties.borough;
                 const bounds = boroughBounds.get(borough) || new google.maps.LatLngBounds();

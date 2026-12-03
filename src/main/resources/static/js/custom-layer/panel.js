@@ -3,7 +3,8 @@
         map: document.getElementById("map-panel"),
         "custom-layer": document.getElementById("custom-layer-panel"),
         restaurant: document.getElementById("restaurant-panel"),
-        accommodation: document.getElementById("accommodation-panel")
+        accommodation: document.getElementById("accommodation-panel"),
+        "agent-chat": document.getElementById("agent-chat-panel")
     };
     const customPanel = panels["custom-layer"];
     const tabs = [...document.querySelectorAll("[data-layer-tab]")];
@@ -21,7 +22,7 @@
 
     function selectMenu(menu) {
         document.body.dataset.activeMenu = menu;
-        Object.entries(panels).forEach(([key, panel]) => { panel.hidden = key !== menu; });
+        Object.entries(panels).forEach(([key, panel]) => { if (panel) panel.hidden = key !== menu; });
         const results = document.getElementById("accommodation-results");
         if (results) results.hidden = menu !== "accommodation";
         document.querySelectorAll(".app-nav [data-menu]").forEach((button) => {

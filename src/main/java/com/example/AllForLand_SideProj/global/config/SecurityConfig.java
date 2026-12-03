@@ -24,6 +24,9 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/custom-layers/ranking").permitAll()
                         // GeoAgent 공간 API: 지금은 읽기 전용 공개 데이터라 GET만 허용하고 나머지 메서드는 막는다.
                         // TODO(GeoAgent): AI 서버 전용으로 좁힐 때 여기서 내부 토큰 필터(예: X-Agent-Token 헤더 검사)를 붙인다.
+                        // GeoAgent 채팅 중계: OpenAI 비용이 드므로 로그인 사용자만. CSRF는 기본 규칙대로 검사한다.
+                        // 아래 /api/agent/** denyAll보다 먼저 와야 한다.
+                        .requestMatchers(HttpMethod.POST, "/api/agent/chat/stream").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/agent/**").permitAll()
                         .requestMatchers("/api/agent/**").denyAll()
                         .requestMatchers(HttpMethod.POST, "/api/restaurants/**").authenticated()

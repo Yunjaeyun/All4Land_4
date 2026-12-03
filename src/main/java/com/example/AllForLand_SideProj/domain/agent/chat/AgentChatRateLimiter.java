@@ -1,0 +1,63 @@
+package com.example.AllForLand_SideProj.domain.agent.chat;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.Map;
+
+/**
+ * 키(로그인 세션 ID)별로 최근 1분 동안의 요청 시각을 기억하는 슬라이딩 윈도 호출 제한.
+ * 서버 메모리에만 있으므로 서버를 다시 켜면 초기화되고, 서버를 여러 대 띄우면 서버마다 따로 센다.
+ */
+@Component
+public class AgentChatRateLimiter {
+
+    static final Duration WINDOW = Duration.ofMinutes(1);
+    private static final int PURGE_THRESHOLD = 10_000;
+
+    private final int limit;
+    private final Clock clock;
+    private final Map<String, Deque<Instant>> requests = new HashMap<>();
+
+    @Autowired
+    public AgentChatRateLimiter(AgentChatProperties properties) {
+        this(properties.requestsPerMinute(), Clock.systemUTC());
+    }
+
+    AgentChatRateLimiter(int limit, Clock clock) {
+        this.limit = limit;
+        this.clock = clock;
+    }
+
+    /**
+     * 요청 하나를 셀 수 있으면 세고 0을 돌려준다. 한도를 넘었으면 세지 않고, 다시 시도할 수 있을 때까지 남은 초(1 이상)를 돌려준다.
+     */
+    public synchronized long tryAcquire(String key) {
+        Instant now = clock.instant();
+        if (requests.size() > PURGE_THRESHOLD) {
+            requests.values().forEach(times -> prune(times, now));
+            requests.values().removeIf(Deque::isEmpty);
+        }
+        Deque<Instant> times = requests.computeIfAbsent(key, ignored -> new ArrayDeque<>());
+        prune(times, now);
+        if (times.size() >= limit) {
+            Duration wait = Duration.between(now, times.peekFirst().plus(WINDOW));
+            return Math.max(1, (wait.toMillis() + 999) / 1000);
+        }
+        times.addLast(now);
+        return 0;
+    }
+
+    private static void prune(Deque<Instant> times, Instant now) {
+        Instant cutoff = now.minus(WINDOW);
+        while (!times.isEmpty() && !times.peekFirst().isAfter(cutoff)) {
+            times.removeFirst();
+        }
+    }
+}

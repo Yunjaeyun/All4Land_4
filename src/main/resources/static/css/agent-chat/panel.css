@@ -1,0 +1,56 @@
+/* AI 분석(GeoAgent) 채팅 패널 */
+/* map.html의 .map-panel 너비(340px)보다 우선하도록 aside를 붙인다. 모바일에서는 mobile.css가 다시 100%로 덮는다 */
+aside.agent-chat-panel { width: min(380px, calc(100vw - 32px)); }
+.agent-chat-panel .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.agent-chat-notice { margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; background: var(--sage-soft); color: var(--ink); font-size: 12px; line-height: 1.5; }
+.agent-chat-notice a { color: var(--sage-deep); font-weight: 700; }
+
+.agent-chat-examples { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+.agent-chat-example { padding: 6px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--field); color: var(--ink-2); font: inherit; font-size: 12px; cursor: pointer; text-align: left; }
+.agent-chat-example:hover { border-color: var(--sage); color: var(--ink); }
+.agent-chat-example:disabled { cursor: not-allowed; opacity: 0.5; }
+
+.agent-chat-log { display: grid; gap: 14px; margin: 0 0 12px; }
+.agent-chat-log:empty { display: none; }
+.agent-turn { display: grid; gap: 8px; }
+.agent-question { justify-self: end; max-width: 88%; margin: 0; padding: 9px 12px; border-radius: 14px 14px 4px 14px; background: var(--ink); color: #ffffff; font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.agent-steps { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.agent-steps:empty { display: none; }
+.agent-step { display: flex; align-items: flex-start; gap: 8px; color: var(--ink-2); font-size: 12px; line-height: 1.45; }
+.agent-step-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; margin-top: 1px; font-size: 11px; font-weight: 700; }
+.agent-step.running .agent-step-icon::before { content: ""; width: 10px; height: 10px; border: 2px solid var(--line); border-top-color: var(--sage); border-radius: 50%; animation: agent-spin 0.8s linear infinite; }
+.agent-step.ok .agent-step-icon { color: var(--sage); }
+.agent-step.fail .agent-step-icon { color: var(--warn); }
+.agent-step.fail { color: var(--warn); }
+@keyframes agent-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .agent-step.running .agent-step-icon::before { animation: none; } }
+
+.agent-answer { margin: 0; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: 14px 14px 14px 4px; background: #ffffff; color: var(--ink); font-size: 13px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.agent-answer:empty { display: none; }
+.agent-answer.pending { color: var(--ink-3); }
+.agent-answer.error { border-color: #e6c3bb; background: #fdf5f3; color: var(--warn); }
+
+.agent-map-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--ink-2); font-size: 11px; }
+.agent-map-row .swatch { flex: none; width: 12px; height: 12px; border-radius: 3px; background: #5b3cc4; opacity: 0.75; }
+.agent-map-show { padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: #ffffff; color: var(--ink); font: inherit; font-size: 11px; cursor: pointer; }
+.agent-map-show:hover { border-color: #5b3cc4; }
+
+.agent-evidence { border-top: 1px solid var(--seg); padding-top: 6px; color: var(--ink-2); font-size: 11px; }
+.agent-evidence summary { cursor: pointer; font-weight: 700; }
+.agent-evidence ul { display: grid; gap: 6px; margin: 6px 0 0; padding: 0; list-style: none; }
+.agent-evidence li { padding: 6px 8px; border-radius: 10px; background: var(--field); line-height: 1.45; }
+.agent-evidence .tool-title { color: var(--ink); font-weight: 700; }
+.agent-evidence .tool-args { display: block; color: var(--ink-3); font-family: ui-monospace, Consolas, monospace; font-size: 10px; overflow-wrap: anywhere; }
+.agent-evidence .tool-source { display: block; color: var(--ink-3); }
+
+.agent-chat-form { display: grid; gap: 8px; }
+.agent-chat-form textarea { width: 100%; min-height: 56px; max-height: 160px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--field); color: var(--ink); font: inherit; font-size: 14px; resize: vertical; }
+.agent-chat-form textarea:focus-visible { outline: 2px solid var(--sage); outline-offset: 1px; }
+.agent-chat-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.agent-chat-button { min-height: 40px; padding: 0 14px; border: 0; border-radius: 12px; background: var(--ink); color: #ffffff; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.agent-chat-button.secondary { background: transparent; color: var(--ink-2); font-weight: 500; }
+.agent-chat-button:disabled { cursor: not-allowed; opacity: 0.5; }
+.agent-chat-button:focus-visible, .agent-chat-example:focus-visible, .agent-map-show:focus-visible { outline: 2px solid var(--sage); outline-offset: 2px; }
+.agent-chat-footnote { margin: 10px 0 0; color: var(--ink-3); font-size: 10px; line-height: 1.45; }

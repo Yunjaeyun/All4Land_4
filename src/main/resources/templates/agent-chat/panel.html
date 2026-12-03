@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<body>
+<aside id="agent-chat-panel" class="map-panel agent-chat-panel" th:fragment="panel" aria-label="AI 분석" hidden
+       th:attr="data-logged-in=${loginId != null}">
+    <h1>AI 분석</h1>
+    <p class="description">동네·숙소 조건을 말로 물어보세요. AI가 치안·녹지·인구·숙소 데이터를 직접 찾아보고 답하고, 찾은 곳을 지도에 보라색으로 보여줘요.</p>
+
+    <p id="agent-chat-login" class="agent-chat-notice" hidden>
+        AI 분석은 로그인한 사용자만 쓸 수 있어요. <a th:href="@{/login}">로그인하기</a>
+    </p>
+
+    <div id="agent-chat-examples" class="agent-chat-examples" role="group" aria-label="예시 질문">
+        <button type="button" class="agent-chat-example">안전하고 공원 많은 동네 3곳 추천해줘</button>
+        <button type="button" class="agent-chat-example">가장 안전한 자치구 3곳은 어디야?</button>
+        <button type="button" class="agent-chat-example">Camden에서 치안 괜찮은 동네의 숙소 찾아줘</button>
+    </div>
+
+    <div id="agent-chat-log" class="agent-chat-log" aria-live="polite" aria-relevant="additions text"></div>
+
+    <form id="agent-chat-form" class="agent-chat-form">
+        <label class="visually-hidden" for="agent-chat-input">질문</label>
+        <textarea id="agent-chat-input" name="message" rows="2" maxlength="2000" required
+                  placeholder="예: 치안 좋고 녹지 많은 동네 알려줘" autocomplete="off"></textarea>
+        <div class="agent-chat-actions">
+            <button id="agent-chat-reset" class="agent-chat-button secondary" type="button">새 대화</button>
+            <button id="agent-chat-clear-map" class="agent-chat-button secondary" type="button" hidden>강조 지우기</button>
+            <button id="agent-chat-stop" class="agent-chat-button secondary" type="button" hidden>멈추기</button>
+            <button id="agent-chat-send" class="agent-chat-button" type="submit">보내기</button>
+        </div>
+    </form>
+    <p class="agent-chat-footnote">답변은 저장소의 공개 데이터(data.police.uk 2024, ONS 2024, OS Open Greenspace, Kaggle Airbnb)만 근거로 해요. 실시간 치안·예약 가능 여부는 알 수 없어요.</p>
+</aside>
+</body>
+</html>

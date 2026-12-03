@@ -20,3 +20,11 @@ server:
 google:
   maps:
     key: ${GOOGLE_MAPS_API_KEY:}
+
+# GeoAgent 채팅 중계 (브라우저 → Spring /api/agent/chat/stream → AI 서버 /chat/stream)
+geoagent:
+  chat:
+    ai-server-url: ${GEOAGENT_AI_SERVER_URL:http://localhost:8000}
+    connect-timeout: 5s
+    response-timeout: 30s
+    requests-per-minute: ${GEOAGENT_CHAT_REQUESTS_PER_MINUTE:10}
