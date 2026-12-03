@@ -97,3 +97,16 @@
 /* 정보창 안의 삭제 버튼 (내 맛집만) */
 .restaurant-info .ri-delete { display: block; width: 100%; margin-top: 8px; padding: 8px 0; border: 1px solid #e6c3bb; border-radius: 10px; background: #ffffff; color: var(--warn); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
 .restaurant-info .ri-delete:disabled { cursor: not-allowed; opacity: 0.5; }
+
+/* 맛집 사진 */
+.restaurant-form .photo-field { display: grid; gap: 8px; margin-top: 4px; }
+.restaurant-form .photo-field-title { color: var(--ink-2); font-size: 12px; font-weight: 500; }
+.restaurant-form .photo-field-title small { color: var(--ink-3); font-size: 11px; }
+.restaurant-form .photo-picker { position: relative; display: inline-flex; align-items: center; justify-content: center; justify-self: start; min-height: 40px; padding: 0 16px; border: 1px dashed var(--sage); border-radius: 12px; background: #ffffff; color: var(--sage); font-size: 13px; font-weight: 600; cursor: pointer; }
+.restaurant-form .photo-picker:hover { background: #f1f6f2; }
+.restaurant-form .photo-picker:focus-within { outline: 2px solid var(--sage); outline-offset: 2px; }
+.restaurant-form .photo-picker input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
+.restaurant-form .photo-clear { justify-self: start; padding: 0; border: 0; background: none; color: var(--warn); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.restaurant-photo-preview { display: block; width: 100%; max-height: 160px; border: 1px solid var(--line-2); border-radius: 12px; object-fit: cover; }
+.restaurant-list .rc-photo { display: block; width: 100%; height: 120px; margin-bottom: 6px; border: 1px solid var(--line-2); border-radius: 12px; object-fit: cover; }
+.restaurant-info .ri-photo { display: block; width: 100%; height: 150px; margin-bottom: 10px; border: 1px solid var(--line-2); border-radius: 12px; object-fit: cover; }

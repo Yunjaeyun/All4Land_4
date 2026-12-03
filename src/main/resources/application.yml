@@ -12,6 +12,10 @@ spring:
     hibernate:
       ddl-auto: update
     open-in-view: false
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
 server:
   compression:
     enabled: true
@@ -20,3 +24,8 @@ server:
 google:
   maps:
     key: ${GOOGLE_MAPS_API_KEY:}
+
+app:
+  upload:
+    # 맛집 사진 저장 폴더. 운영(Docker)에서는 UPLOAD_RESTAURANT_DIR=/app/uploads/restaurants 로 덮어쓴다
+    restaurant-dir: ${UPLOAD_RESTAURANT_DIR:uploads/restaurants}

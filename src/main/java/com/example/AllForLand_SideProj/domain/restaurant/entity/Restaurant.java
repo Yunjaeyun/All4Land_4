@@ -24,8 +24,7 @@ public class Restaurant extends BaseEntity {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "safety_zone_id", nullable = false)
     private SafetyZone safetyZone;
-
-    // 로그인 기능 전까지는 등록자 없이 저장한다
+ 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id")
     private User user;
@@ -47,6 +46,13 @@ public class Restaurant extends BaseEntity {
 
     @Column(name = "rating", precision = 3, scale = 2)
     private BigDecimal rating;
+    
+    @Column(name= "photo_path", length = 255)
+    private String photoPath;
+    
+    public void attachPhoto(String photoPath) {
+    	this.photoPath = photoPath;
+    }
     
     public boolean isOwnedBy(String loginId) {
         return user != null && loginId != null && loginId.equals(user.getLoginId());

@@ -47,6 +47,15 @@ async function initRestaurants(map) {
         return fallback;
     }
 
+    function photoElement(url, className) {
+        const img = document.createElement("img");
+        img.className = className;
+        img.src = url;
+        img.alt = "";
+        img.loading = "lazy";
+        return img;
+    }
+
     function routeUrl(restaurant) {
         return `https://www.google.com/maps/dir/?api=1&destination=${restaurant.latitude},${restaurant.longitude}`;
     }
@@ -126,6 +135,9 @@ async function initRestaurants(map) {
             deleteButton.addEventListener("click", () => deleteRestaurant(entry, deleteButton));
             box.append(deleteButton);
         }
+        if (restaurant.photoUrl) {
+            box.prepend(photoElement(restaurant.photoUrl, "ri-photo"));
+        }
         return box;
     }
 
@@ -187,6 +199,9 @@ async function initRestaurants(map) {
         meta.append(author, safety);
 
         focusButton.append(top, name, address, meta);
+        if (restaurant.photoUrl) {
+            focusButton.prepend(photoElement(restaurant.photoUrl, "rc-photo"));
+        }
         focusButton.addEventListener("click", () => {
             showMarkers();
             map.panTo(entry.marker.getPosition());
@@ -279,6 +294,22 @@ async function initRestaurants(map) {
         });
     }
 
+    async function uploadPhoto(id, file) {
+        const payload = new FormData();
+        payload.append("photo", file);
+        try {
+            const response = await fetch(`/api/restaurants/${id}/photo`, {
+                method: "POST",
+                headers: csrfHeaders(),
+                body: payload
+            });
+            if (!response.ok) return null;
+            return await response.json();
+        } catch (error) {
+            return null;
+        }
+    }
+
     async function deleteRestaurant(entry, button) {
         const { restaurant } = entry;
         const ok = await askConfirm({
@@ -338,7 +369,8 @@ async function initRestaurants(map) {
         hint.hidden = true;
         form.hidden = true;
         form.reset();
-        addButton.disabled = false;
+        syncPhotoPreview();
+        addButton.disabled = !loggedIn;
         map.setOptions({ draggableCursor: null });
         if (draftMarker) draftMarker.setMap(null);
         draftMarker = null;
@@ -424,6 +456,27 @@ async function initRestaurants(map) {
         form.elements.name.focus();
     });
 
+    const photoInput = form.elements.photo;
+    const photoPreview = document.getElementById("restaurant-photo-preview");
+    const photoLabel = document.getElementById("restaurant-photo-label");
+    const photoClear = document.getElementById("restaurant-photo-clear");
+
+    function syncPhotoPreview() {
+        const file = photoInput.files[0];
+        if (photoPreview.src.startsWith("blob:")) URL.revokeObjectURL(photoPreview.src);
+        photoPreview.removeAttribute("src");
+        photoPreview.hidden = !file;
+        photoClear.hidden = !file;
+        photoLabel.textContent = file ? "사진 바꾸기" : "사진 등록하기";
+        if (file) photoPreview.src = URL.createObjectURL(file);
+    }
+
+    photoInput.addEventListener("change", syncPhotoPreview);
+    photoClear.addEventListener("click", () => {
+        photoInput.value = "";
+        syncPhotoPreview();
+    });
+
     form.addEventListener("submit", async (event) => {
         event.preventDefault();
         const data = new FormData(form);
@@ -447,10 +500,22 @@ async function initRestaurants(map) {
                 showMessage(failureText(response, body, `저장에 실패했습니다. (HTTP ${response.status})`), true);
                 return;
             }
+            let saved = body;
+            let photoFailed = false;
+            const photo = data.get("photo");
+            if (photo && photo.size > 0) {
+                const uploaded = await uploadPhoto(body.id, photo);
+                if (uploaded) saved = uploaded;
+                else photoFailed = true;
+            }
             showMarkers();
-            addRestaurant(body, { prepend: true });
+            addRestaurant(saved, { prepend: true });
             resetAdding();
-            showMessage(`'${body.name}'을(를) 등록했습니다.`);
+            if (photoFailed) {
+                showMessage("맛집은 등록했지만 사진은 올라가지 않았어요. 파일 크기(5MB 이하)와 형식(jpg, png, webp)을 확인해 주세요.", true);
+            } else {
+                showMessage(`'${saved.name}'을(를) 등록했습니다.`);
+            }
         } catch (error) {
             showMessage("서버에 연결할 수 없습니다.", true);
         } finally {
@@ -460,5 +525,6 @@ async function initRestaurants(map) {
 
     await loadRestaurants("all");
     toggle.disabled = false;
-    addButton.disabled = false;
+    addButton.disabled = !loggedIn;
+    addButton.title = loggedIn ? "" : "로그인하면 맛집을 등록할 수 있어요.";
 }
