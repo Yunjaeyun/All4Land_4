@@ -28,8 +28,16 @@ class MapPageIntegrationTests {
     }
 
     @Test
-    void mapRendersThemesAndCustomLayerComponentsTogether() throws Exception {
+    void entryPageIsServedAtRoot() throws Exception {
         var response = get("/");
+        assertEquals(200, response.statusCode());
+        assertTrue(response.body().contains("href=\"/map\""), "entry page links to the map");
+    }
+
+    @Test
+    void mapRendersThemesAndCustomLayerComponentsTogether() throws Exception {
+        // 로그인 기능 추가(a1d40cb) 이후 지도는 / 가 아닌 /map 에 있다
+        var response = get("/map");
         assertEquals(200, response.statusCode());
         var html = response.body();
         for (var expected : new String[] { "data-menu=\"custom-layer\"", "id=\"map-panel\"",
@@ -54,6 +62,6 @@ class MapPageIntegrationTests {
     void customLayerEntryRedirectsToSharedMap() throws Exception {
         var response = get("/custom-layers");
         assertEquals(302, response.statusCode());
-        assertTrue(response.headers().firstValue("location").orElseThrow().endsWith("/?menu=custom-layer"));
+        assertTrue(response.headers().firstValue("location").orElseThrow().endsWith("/map?menu=custom-layer"));
     }
 }
