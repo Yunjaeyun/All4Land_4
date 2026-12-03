@@ -29,12 +29,12 @@ class AccommodationServiceTests {
     private static AccommodationSearchRequest request(BigDecimal minPrice, BigDecimal maxPrice,
                                                       AccommodationSort sort, Integer page, Integer size) {
         return new AccommodationSearchRequest(null, null, minPrice, maxPrice, null, null, null, null, null,
-                sort, page, size, null);
+                sort, page, size, null, null, null);
     }
 
     private static AccommodationSearchRequest safestRequest(Integer page, Integer size) {
         return new AccommodationSearchRequest(null, null, null, null, null, null, null, null, null,
-                null, page, size, true);
+                null, page, size, true, null, null);
     }
 
     private static Accommodation accommodation() {
