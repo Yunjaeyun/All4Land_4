@@ -55,6 +55,7 @@ from geoagent.schemas import message_text
 logger = logging.getLogger(__name__)
 
 DELEGATE_TOOL = "delegate_task"
+MAX_TASK_LENGTH = 1000  # 위임 task 최대 글자 수 (DelegateArgs 스키마와 dispatch 검사가 함께 쓴다)
 SPECIALIST_RECURSION_LIMIT = 50
 
 FINAL_NOTE = (
@@ -111,7 +112,7 @@ def make_delegate_tool(members: list[AgentSpec]) -> BaseTool:
         agent: Literal[names] = Field(description=f"일을 맡길 전문 에이전트 이름. {roster}")  # type: ignore[valid-type]
         task: str = Field(
             min_length=1,
-            max_length=1000,
+            max_length=MAX_TASK_LENGTH,
             description=(
                 "그 에이전트에게 맡길 일. 전문 에이전트는 이전 대화를 보지 못하므로 자치구·조건·인원 등 필요한 맥락을 "
                 "모두 담은 한국어 문장으로 쓴다. 예: 'Camden에서 치안 등급 2 이하인 동네 3곳을 찾아 코드와 사건률을 알려줘'"
@@ -184,6 +185,10 @@ def build_orchestrator_graph(
             elif not job["task"]:
                 job["error"] = "invalid_parameters"
                 job["message"] = "task가 비어 있습니다. 맡길 일을 문장으로 써서 다시 위임하세요."
+            elif len(job["task"]) > MAX_TASK_LENGTH:
+                # 스키마(DelegateArgs.task max_length)는 LLM에게 보여 주기만 하므로 여기서 실제로 검사한다(결함 B-2)
+                job["error"] = "invalid_parameters"
+                job["message"] = f"task가 너무 깁니다({len(job['task'])}자). {MAX_TASK_LENGTH}자 이하로 줄여 다시 위임하세요."
             elif rounds >= spec.max_rounds or count >= spec.max_delegations:
                 job["error"] = "delegation_limit_reached"
                 job["message"] = (

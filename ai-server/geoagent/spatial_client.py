@@ -20,6 +20,7 @@
 from __future__ import annotations
 
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 
@@ -55,7 +56,8 @@ class SpatialApiClient:
         return await self._get("/api/agent/lsoas", params)
 
     async def lsoa_detail(self, lsoa_code: str) -> ToolResult:
-        code = lsoa_code.strip()
+        # 경로 조각은 인코딩한다: '/'·'..'가 다른 엔드포인트 경로가 되지 않게 (결함 B-1, 도구 스키마 검증 뒤 2차 방어)
+        code = quote(lsoa_code.strip(), safe="")
         return await self._get(f"/api/agent/lsoas/{code}")
 
     async def boroughs(self, params: dict[str, Any]) -> ToolResult:

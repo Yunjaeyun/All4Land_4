@@ -132,10 +132,18 @@ final class AgentChatTurn implements SseEventTap.Listener {
         return values;
     }
 
-    /** 대화 제목: 첫 질문의 공백을 하나로 줄이고 40자까지 (넘으면 …). */
+    /** 대화 제목: 첫 질문의 공백을 하나로 줄이고 40자까지 (넘으면 …). 글자 수는 코드 포인트 기준(이모지가 반쪽으로 잘리지 않게). */
     static String title(String question) {
         String flat = question.strip().replaceAll("\\s+", " ");
-        return flat.length() <= TITLE_LENGTH ? flat : flat.substring(0, TITLE_LENGTH - 1) + "…";
+        return flat.codePointCount(0, flat.length()) <= TITLE_LENGTH ? flat : cut(flat, TITLE_LENGTH - 1) + "…";
+    }
+
+    /** 앞에서 maxCodePoints 글자(코드 포인트)까지. 서로게이트 쌍 가운데에서 자르지 않는다. */
+    static String cut(String text, int maxCodePoints) {
+        if (text.codePointCount(0, text.length()) <= maxCodePoints) {
+            return text;
+        }
+        return text.substring(0, text.offsetByCodePoints(0, maxCodePoints));
     }
 
     /**
@@ -165,7 +173,7 @@ final class AgentChatTurn implements SseEventTap.Listener {
     private static Map<String, String> entry(String role, String content, int maxChars) {
         Map<String, String> map = new LinkedHashMap<>();
         map.put("role", role);
-        map.put("content", content.length() <= maxChars ? content : content.substring(0, maxChars));
+        map.put("content", cut(content, maxChars));
         return map;
     }
 }

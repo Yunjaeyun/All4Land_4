@@ -52,6 +52,13 @@ public class GlobalExceptionHandler {
         return Map.of("message", e.getMessage());
     }
 
+    /** 안전망(결함 R-2): 검증을 빠져나온 숫자 계산 오류(예: BigDecimal 자릿수 넘침)를 500 대신 400으로. */
+    @ExceptionHandler(ArithmeticException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public Map<String, String> handleArithmetic(ArithmeticException e) {
+        return Map.of("message", "입력값의 형식이 올바르지 않습니다.");
+    }
+
     @ExceptionHandler(NoSuchElementException.class)
     @ResponseStatus(HttpStatus.NOT_FOUND)
     public Map<String, String> handleNotFound(NoSuchElementException e) {

@@ -17,10 +17,24 @@
     const ALLOWED_TAGS = ["p", "h4", "ul", "ol", "li", "strong", "code", "table", "thead", "tbody", "tr", "th", "td", "div"];
     const BULLET = /^\s*[-*•]\s+(.*)$/;
     const ORDERED = /^\s*(\d{1,3})[.)]\s+(.*)$/;
-    const HEADING = /^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$/;
+    const HEADING_START = /^\s{0,3}#{1,6}\s+/;
     const TABLE_ROW = /^\s*\|.*\|\s*$/;
     const TABLE_SEPARATOR = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/;
     const MAX_TABLE_COLUMNS = 12;
+
+    /**
+     * 제목 줄이면 제목 글자, 아니면 null. 앞의 "# "은 정규식으로, 뒤의 공백·닫는 #은 직접 잘라낸다.
+     * (예전 정규식 /^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$/ 은 공백이 긴 줄에서 역추적이 폭주했다 — 결함 B-3. 결과는 예전과 같다.)
+     */
+    function headingText(line) {
+        const start = HEADING_START.exec(line);
+        if (!start) return null;
+        let end = line.trimEnd().length;
+        while (end > start[0].length && line[end - 1] === "#") end--;
+        const text = line.slice(start[0].length, end).trimEnd();
+        // 예전 정규식의 (.*?)는 줄 구분 문자를 못 넘었다: 제목 글자 안에 U+2028·U+2029가 있으면 제목으로 보지 않는다
+        return /[\u2028\u2029]/.test(text) ? null : text;
+    }
 
     /** "**굵게** 와 `코드`" → [{type:'text'|'strong'|'code', text}] */
     function parseInline(text) {
@@ -64,10 +78,10 @@
                 flush();
                 continue;
             }
-            const heading = HEADING.exec(line);
-            if (heading) {
+            const heading = headingText(line);
+            if (heading !== null) {
                 flush();
-                blocks.push({ type: "heading", inline: parseInline(heading[1]) });
+                blocks.push({ type: "heading", inline: parseInline(heading) });
                 continue;
             }
             if (TABLE_ROW.test(line) && i + 1 < lines.length && TABLE_SEPARATOR.test(lines[i + 1]) && lines[i + 1].includes("|")) {

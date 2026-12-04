@@ -13,7 +13,7 @@ import json
 from typing import Any, Literal
 
 from langchain_core.tools import BaseTool, StructuredTool
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from geoagent.spatial_client import SpatialApiClient, ToolResult
 
@@ -78,7 +78,15 @@ class SearchLsoasArgs(BaseModel):
 
 
 class LsoaDetailArgs(BaseModel):
-    lsoaCode: str = Field(description="LSOA 코드. 'E0' + 숫자 7자리, 예: E01004016.")
+    # 형식을 Spring(AgentQueryService.LSOA_CODE)과 맞춘다. 형식 밖 값(예: '../../accommodations/search')은
+    # invalid_parameters로 끝나 Spring에 요청이 가지 않는다(결함 B-1). [0-9]: 유니코드 숫자는 받지 않는다.
+    lsoaCode: str = Field(pattern=r"^E0[0-9]{7}$", description="LSOA 코드. 'E0' + 숫자 7자리, 예: E01004016.")
+
+    @field_validator("lsoaCode", mode="before")
+    @classmethod
+    def _normalize_code(cls, value: Any) -> Any:
+        # Spring처럼 앞뒤 공백·소문자는 받아 준다 (' e01004016 ' → 'E01004016')
+        return value.strip().upper() if isinstance(value, str) else value
 
 
 class SummarizeBoroughsArgs(BaseModel):
