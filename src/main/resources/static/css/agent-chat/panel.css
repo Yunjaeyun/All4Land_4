@@ -23,12 +23,13 @@ aside.agent-chat-panel { width: min(380px, calc(100vw - 32px)); }
 .agent-steps:empty { display: none; }
 .agent-step { display: flex; align-items: flex-start; gap: 8px; color: var(--ink-2); font-size: 12px; line-height: 1.45; }
 .agent-step-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; margin-top: 1px; font-size: 11px; font-weight: 700; }
-.agent-step.running .agent-step-icon::before { content: ""; width: 10px; height: 10px; border: 2px solid var(--line); border-top-color: var(--sage); border-radius: 50%; animation: agent-spin 0.8s linear infinite; }
+/* 9일 차: 자식 결합자(>) — 위임 줄이 돌고 있어도 그 아래 끝난 도구 줄(✓)에는 스피너가 겹치지 않게 */
+.agent-step.running > .agent-step-icon::before { content: ""; width: 10px; height: 10px; border: 2px solid var(--line); border-top-color: var(--sage); border-radius: 50%; animation: agent-spin 0.8s linear infinite; }
 .agent-step.ok .agent-step-icon { color: var(--sage); }
 .agent-step.fail .agent-step-icon { color: var(--warn); }
 .agent-step.fail { color: var(--warn); }
 @keyframes agent-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .agent-step.running .agent-step-icon::before { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .agent-step.running > .agent-step-icon::before { animation: none; } }
 /* 6일 차: 오케스트레이터의 위임 줄("치안 에이전트 · 맡은 일")과 그 아래 전문 에이전트의 도구 줄 */
 .agent-step.agent-delegate { flex-wrap: wrap; color: var(--ink); font-weight: 600; }
 .agent-step.agent-delegate > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
