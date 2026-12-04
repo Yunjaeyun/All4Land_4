@@ -2,7 +2,9 @@
  * 단계(tool_start/tool_end) → 답변 조각(token) → 완료(done)를 차례로 그린다.
  * 지도 강조는 "agent-chat:highlight" 이벤트로 map.html에 맡긴다 (js/agent-chat/highlight.js).
  * 5일 차: 질문·답변은 Spring이 저장한다. "내 대화" 목록에서 고르면 메시지와 지도 강조를 복원하고,
- * 새로고침하면 마지막 대화(sessionStorage의 대화 ID)를 다시 불러온다 (js/agent-chat/history.js). */
+ * 새로고침하면 마지막 대화(sessionStorage의 대화 ID)를 다시 불러온다 (js/agent-chat/history.js).
+ * 6일 차: 기본 에이전트가 오케스트레이터다. agent_start/agent_end로 "치안 에이전트 · 맡은 일" 위임 줄을 만들고,
+ * agent 필드가 붙은 tool_start/tool_end는 그 위임 줄 아래에 "치안 에이전트: 자치구 비교 중"으로 보여준다. */
 (() => {
     const ENDPOINT = "/api/agent/chat/stream";
     const SESSION_KEY = "geoagent.sessionId";
@@ -14,6 +16,25 @@
         summarize_boroughs: { title: "자치구 비교", source: INDICATOR_SOURCES },
         search_accommodations: { title: "숙소 검색", source: "Kaggle London Airbnb 숙소 목록" }
     };
+    /** 저장된 기록(tool_calls의 agent)처럼 agent_start를 받지 못했을 때 쓰는 표시 이름. 스트림에서는 agent_start의 display_name을 쓴다. */
+    const AGENT_NAMES = {
+        "safety-agent": "치안 에이전트",
+        "accommodation-agent": "숙소 에이전트",
+        "geo-agent": "GeoAgent",
+        orchestrator: "GeoAgent 오케스트레이터"
+    };
+
+    /** 에이전트 이름 → 화면 이름. names(스트림에서 받은 display_name) → AGENT_NAMES → 이름 그대로. 없으면 "". */
+    function agentName(agent, names) {
+        if (!agent) return "";
+        return (names && names[agent]) || AGENT_NAMES[agent] || agent;
+    }
+
+    /** 진행 줄 문구. 전문 에이전트가 부른 도구면 "치안 에이전트: 자치구 비교 중"처럼 앞에 에이전트 이름을 붙인다. */
+    function stepText(text, agent, names) {
+        const who = agentName(agent, names);
+        return who ? `${who}: ${text}` : text;
+    }
 
     /** 도구 인자를 "sort=crimeRate · limit=3"처럼 짧게 보여준다. */
     function formatArgs(args) {
@@ -27,21 +48,24 @@
     /**
      * 근거 목록을 만든다. 스트림에서 받은 단계(steps: tool_start/tool_end 짝)를 우선 쓰고,
      * 단계가 없으면 done.tool_calls만으로 만든다. 반환: [{ name, title, args, summary, ok, source }]
+     * 6일 차: 전문 에이전트가 부른 도구는 title 앞에 에이전트 이름이 붙고 agent(화면 이름) 필드가 생긴다.
      */
-    function buildEvidence(steps, toolCalls) {
+    function buildEvidence(steps, toolCalls, names) {
         const base = steps && steps.length
             ? steps
-            : (toolCalls || []).map((call) => ({ name: call.name, args: call.args, ok: true, summary: "" }));
+            : (toolCalls || []).map((call) => ({ name: call.name, args: call.args, ok: true, summary: "", agent: call.agent }));
         return base.map((step) => {
             const info = TOOL_INFO[step.name] || { title: step.name, source: "공간 데이터 API" };
-            return {
+            const entry = {
                 name: step.name,
-                title: info.title,
+                title: stepText(info.title, step.agent, names),
                 args: formatArgs(step.args),
                 summary: step.summary || "",
                 ok: step.ok !== false,
                 source: info.source
             };
+            if (step.agent) entry.agent = agentName(step.agent, names);
+            return entry;
         });
     }
 
@@ -60,7 +84,7 @@
         });
     }
 
-    const api = { formatArgs, buildEvidence, TOOL_INFO };
+    const api = { formatArgs, buildEvidence, agentName, stepText, TOOL_INFO, AGENT_NAMES };
     if (typeof window !== "undefined") window.AgentChatView = api;
     if (typeof module !== "undefined" && module.exports) module.exports = api;
 
@@ -127,22 +151,49 @@
         if (!question) questionEl.hidden = true;
         log.append(turn);
         if (scroll) turn.scrollIntoView({ block: "end", behavior: "smooth" });
-        return { turn, stepsEl, answerEl, steps: new Map(), tokens: "" };
+        // steps: 도구 줄(근거 목록에도 씀), agents: 위임 줄(6일 차), names: 에이전트 이름 → display_name
+        return { turn, stepsEl, answerEl, steps: new Map(), agents: new Map(), names: {}, tokens: "" };
     }
 
-    function stepFor(view, id) {
-        let entry = view.steps.get(id);
+    function stepItem(parent, extraClass = "") {
+        const item = document.createElement("li");
+        item.className = `agent-step running${extraClass}`;
+        const icon = document.createElement("span");
+        icon.className = "agent-step-icon";
+        icon.setAttribute("aria-hidden", "true");
+        const text = document.createElement("span");
+        item.append(icon, text);
+        parent.append(item);
+        return { item, icon, text };
+    }
+
+    /** 줄 상태를 running → ok/fail로 바꾼다. agent-delegate·agent-substep 같은 모양 클래스는 남긴다. */
+    function setState(item, state) {
+        ["running", "ok", "fail"].forEach((name) => item.classList.toggle(name, name === state));
+    }
+
+    /** 도구 줄. 전문 에이전트의 도구는 그 에이전트 위임 줄 아래 목록에 넣는다(병렬로 섞여 와도 에이전트별로 모인다). */
+    function stepFor(view, data) {
+        const key = data.agent ? `${data.agent}:${data.id}` : data.id;
+        let entry = view.steps.get(key);
         if (!entry) {
-            const item = document.createElement("li");
-            item.className = "agent-step running";
-            const icon = document.createElement("span");
-            icon.className = "agent-step-icon";
-            icon.setAttribute("aria-hidden", "true");
-            const text = document.createElement("span");
-            item.append(icon, text);
-            view.stepsEl.append(item);
-            entry = { item, icon, text, data: { id } };
-            view.steps.set(id, entry);
+            const owner = data.agent ? [...view.agents.values()].reverse().find((a) => a.data.agent === data.agent) : null;
+            entry = { ...stepItem(owner ? owner.sub : view.stepsEl, owner ? " agent-substep" : ""), data: { id: data.id, agent: data.agent } };
+            view.steps.set(key, entry);
+        }
+        return entry;
+    }
+
+    /** 위임 줄 ("치안 에이전트 · 맡은 일"). 아래에 그 에이전트의 도구 줄 목록(sub)이 붙는다. */
+    function agentStepFor(view, id) {
+        let entry = view.agents.get(id);
+        if (!entry) {
+            const row = stepItem(view.stepsEl, " agent-delegate");
+            const sub = document.createElement("ol");
+            sub.className = "agent-substeps";
+            row.item.append(sub);
+            entry = { ...row, sub, data: { id } };
+            view.agents.set(id, entry);
         }
         return entry;
     }
@@ -170,7 +221,7 @@
     }
 
     function renderEvidence(view, done) {
-        const evidence = buildEvidence([...view.steps.values()].map((entry) => entry.data), done.tool_calls);
+        const evidence = buildEvidence([...view.steps.values()].map((entry) => entry.data), done.tool_calls, view.names);
         if (!evidence.length) return;
         const details = document.createElement("details");
         details.className = "agent-evidence";
@@ -341,22 +392,40 @@
                 writeSession(sessionId);
                 view.answerEl.textContent = "분석을 시작했어요…";
             },
+            agent_start(data) {
+                // 오케스트레이터가 전문 에이전트에게 일을 맡겼다 (6일 차). 앞서 섞인 토큰은 지운다
+                view.tokens = "";
+                view.answerEl.className = "agent-answer pending";
+                view.answerEl.textContent = "전문 에이전트가 분석하는 중…";
+                if (data.agent && data.display_name) view.names[data.agent] = data.display_name;
+                const entry = agentStepFor(view, data.id);
+                Object.assign(entry.data, { agent: data.agent, task: data.task });
+                entry.text.textContent = `${agentName(data.agent, view.names)} · ${data.task || "작업 중"}`;
+            },
+            agent_end(data) {
+                const entry = agentStepFor(view, data.id);
+                Object.assign(entry.data, { ok: data.ok, summary: data.summary, error: data.error });
+                setState(entry.item, data.ok ? "ok" : "fail");
+                entry.icon.textContent = data.ok ? "✓" : "⚠";
+                const who = agentName(data.agent, view.names);
+                entry.text.textContent = data.ok ? `${who} 완료 — ${data.summary || ""}` : `${who} — ${data.summary || "실패"}`;
+            },
             tool_start(data) {
                 // 도구를 부르기 전에 모델이 쓴 문장이 토큰으로 섞였으면 지운다 (명세 4장)
                 view.tokens = "";
                 view.answerEl.className = "agent-answer pending";
                 view.answerEl.textContent = "데이터를 찾는 중…";
-                const entry = stepFor(view, data.id);
+                const entry = stepFor(view, data);
                 Object.assign(entry.data, { name: data.name, args: data.args, label: data.label });
-                entry.item.className = "agent-step running";
-                entry.text.textContent = data.label || "도구 실행 중";
+                setState(entry.item, "running");
+                entry.text.textContent = stepText(data.label || "도구 실행 중", data.agent, view.names);
             },
             tool_end(data) {
-                const entry = stepFor(view, data.id);
+                const entry = stepFor(view, data);
                 Object.assign(entry.data, { name: data.name, ok: data.ok, summary: data.summary, error: data.error });
-                entry.item.className = `agent-step ${data.ok ? "ok" : "fail"}`;
+                setState(entry.item, data.ok ? "ok" : "fail");
                 entry.icon.textContent = data.ok ? "✓" : "⚠";
-                entry.text.textContent = data.summary || entry.text.textContent;
+                if (data.summary) entry.text.textContent = stepText(data.summary, data.agent, view.names);
             },
             token(data) {
                 view.tokens += data.text || "";
@@ -377,8 +446,8 @@
             error(data) {
                 view.answerEl.className = "agent-answer error";
                 view.answerEl.textContent = data.message || "답변을 만들지 못했어요. 잠시 후 다시 시도해 주세요.";
-                view.steps.forEach((entry) => {
-                    if (entry.item.classList.contains("running")) entry.item.className = "agent-step fail";
+                [...view.steps.values(), ...view.agents.values()].forEach((entry) => {
+                    if (entry.item.classList.contains("running")) setState(entry.item, "fail");
                 });
             }
         };

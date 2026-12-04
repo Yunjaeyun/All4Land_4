@@ -3,6 +3,8 @@
 SafeStay London의 자연어 공간분석 에이전트. **Python + FastAPI + LangGraph**, LLM은 **OpenAI API**.
 에이전트의 도구는 DB에 직접 붙지 않고 Spring의 읽기 전용 공간 API(`docs/geoagent/agent-api.md`)를 **HTTP로** 호출한다.
 에이전트는 Orca 봇처럼 **폴더 하나(`agents/<name>/agent.yaml` + `SOUL.md`)로 정의**하고, 서버는 `agents/` 아래 정의를 모두 읽어 이름으로 부른다.
+6일 차부터 기본 에이전트는 **오케스트레이터**다. 질문을 보고 **치안 에이전트·숙소 에이전트**에게 일을 나눠 맡기고(둘이면 동시에), 결과를 합쳐 답한다.
+단일 에이전트 `geo-agent`도 그대로 남아 있어 `agent: "geo-agent"`(또는 `DEFAULT_AGENT=geo-agent`)로 쓸 수 있다. 자세한 설명: `docs/geoagent/day6-work-log.md`.
 진행 상황과 답은 `POST /chat/stream`(SSE)으로 실시간으로 받을 수 있다. 화면용 명세: `docs/geoagent/agent-stream-api.md`.
 
 ```
@@ -35,7 +37,7 @@ pip install -e ".[dev]"
 | `SPATIAL_API_BASE_URL` | `http://localhost:8080` | Spring 주소 |
 | `SPATIAL_API_TIMEOUT_SECONDS` | `10` | Spring 호출 타임아웃(초) |
 | `AGENTS_DIR` | `ai-server/agents` | 에이전트 정의 폴더들이 있는 곳 |
-| `DEFAULT_AGENT` | `geo-agent` | `/chat`에서 `agent`를 생략했을 때 쓸 에이전트 |
+| `DEFAULT_AGENT` | `orchestrator` | `/chat`에서 `agent`를 생략했을 때 쓸 에이전트 (6일 차에 `geo-agent` → `orchestrator`) |
 
 빈 값(`OPENAI_MODEL=`)은 기본값으로 처리한다. 키는 `SecretStr`이라 로그·`/health`에 찍히지 않는다.
 
@@ -69,7 +71,7 @@ curl -N -X POST http://localhost:8000/chat/stream -H "Content-Type: application/
 | 엔드포인트 | 설명 |
 |---|---|
 | `GET /health` | `status`, `model`, `openai_key_configured`(값은 노출 안 함), `spatial_api_base_url`, `agents` |
-| `GET /agents` | `{default_agent, agents: [{name, display_name, role, tools}]}` — 키 없이도 동작 |
+| `GET /agents` | `{default_agent, agents: [{name, display_name, role, tools, delegates}]}` — 키 없이도 동작 |
 | `POST /chat` | `{message, session_id?, agent?}` → `{session_id, agent, answer, lsoa_codes, boroughs, tool_calls}` |
 | `POST /chat/stream` | 요청은 `/chat`과 같음. SSE 이벤트 `session` → (`tool_start` → `tool_end`)* → `token`* → `done` 또는 `error` |
 
@@ -100,9 +102,11 @@ pytest
 |---|---|---|
 | `tests/test_tools.py` | 11 | 도구 5개 스키마, 정상·400·404(없는 LSOA / map-only)·연결 실패·타임아웃·500, 숙소 결과 필드 줄이기 (비동기 도구) |
 | `tests/test_graph.py` | 7 | 도구 호출 → 결과 → 답변 한 바퀴, `lsoa_codes` 수집, 도구 오류·잘못된 인자·도구 예외·모르는 도구, 호출 한도, 세션 이어가기 |
-| `tests/test_registry.py` | 19 | 실제 `geo-agent` 정의, 폴더 로더·자리표시자, 잘못된 정의 11가지, 폴더 이름 규칙, 레지스트리 검색·전체 실패, 런타임 기본 에이전트 |
+| `tests/test_registry.py` | 28 | 실제 `geo-agent` 정의, 폴더 로더·자리표시자, 잘못된 정의 11가지, 폴더 이름 규칙, 레지스트리 검색·전체 실패, 런타임 기본 에이전트, (6일 차) 실제 에이전트 4개, 오케스트레이터 정의 규칙·잘못된 정의 6가지, 위임 대상 확인·위임 깊이 |
 | `tests/test_api.py` | 10 | `/health`, `/agents`, `/chat` 응답·세션·`agent` 선택(두 번째 에이전트로 라우팅)·없는 에이전트 404, 키 없을 때 503, 잘못된 정의는 시작 때 실패 |
 | `tests/test_stream.py` | 10 | SSE 이벤트 순서·내용, 토큰 조각, 도구 오류는 `tool_end(ok=false)`, LLM 예외는 `error`로 종료, HTTP 오류, `/chat`과 세션 공유, SSE 형식 |
+| `tests/test_history.py` | 6 | (5일 차) 비어 있는 thread에만 history 채우기 |
+| `tests/test_orchestrator.py` | 14 | (6일 차) 한 에이전트/두 에이전트 위임, 병렬 실행, 하위 에이전트 실패, 위임·도구 한도, 결과 합치기, SSE 순서, 질문마다 한도 초기화, 토큰은 최종 답만, geo-agent 그대로 |
 | `tests/test_tool_results.py` | 12 | 지도 강조 규칙(상위 3·limit·최대 5·필터 시 전체), `tool_end` 요약 문구 |
 
 ## 구조
@@ -110,9 +114,12 @@ pytest
 ```
 ai-server/
 ├── agents/
-│   └── geo-agent/
-│       ├── agent.yaml       이름·표시 이름·역할·도구(→ 진행 문구)·호출 한도·(선택) 모델
-│       └── SOUL.md          시스템 프롬프트: 존재 이유 + ## How I work + ## Never
+│   ├── geo-agent/           단일 에이전트 (2~5일 차)
+│   │   ├── agent.yaml       이름·표시 이름·역할·도구(→ 진행 문구)·호출 한도·(선택) 모델
+│   │   └── SOUL.md          시스템 프롬프트: 존재 이유 + ## How I work + ## Never
+│   ├── orchestrator/        (6일 차) 기본 에이전트. tools 대신 delegates + 위임 한도
+│   ├── safety-agent/        (6일 차) 치안 에이전트
+│   └── accommodation-agent/ (6일 차) 숙소 에이전트
 ├── geoagent/
 │   ├── config.py            환경변수(.env) 설정
 │   ├── spatial_client.py    Spring 공간 API httpx.AsyncClient 클라이언트. HTTP 오류를 예외 대신 결과 dict로
@@ -121,6 +128,7 @@ ai-server/
 │   ├── registry.py          agents/ 아래 정의를 모두 읽어 이름으로 찾는 레지스트리
 │   ├── runtime.py           레지스트리 + 에이전트별 그래프(지연 생성) + 공용 체크포인터
 │   ├── graph.py             LangGraph StateGraph (agent ⇄ tools ReAct 루프, tool_start/tool_end 이벤트)
+│   ├── orchestrator.py      (6일 차) 오케스트레이터 그래프: 위임(Send 병렬) → 결과 합치기, agent_start/agent_end 이벤트
 │   ├── tool_results.py      도구 결과 해석: tool_end 요약 문구, 지도 강조 규칙
 │   ├── streaming.py         graph.astream → SSE 이벤트
 │   ├── schemas.py           요청·응답 모델
@@ -157,6 +165,22 @@ START ──▶ [agent] ──tool_calls 있음──▶ [tools] ─────
 `langgraph.prebuilt`의 `create_react_agent`/`ToolNode`를 쓰지 않고 `StateGraph`로 직접 짰다. 노드·분기·상태가 코드에 그대로 보이고,
 도구 호출 한도, 지도 강조 수집, SSE 진행 이벤트를 tools 노드 안에서 처리하기 위해서다.
 노드는 모두 `async`라 그래프는 `ainvoke`/`astream`으로만 실행한다.
+
+### 오케스트레이터 흐름 (6일 차)
+
+```
+START ─▶ [start_turn] ─▶ [orchestrator] ──delegate_task 없음──▶ END (최종 답 = 통합)
+                            ▲     │ delegate_task(agent, task) × N
+                            │     ▼
+                            │  [dispatch]  검사·도구 예산 나누기·agent_start
+                            │     │ Send × N (병렬)
+                            │     ▼
+                            │  [specialist] × N  전문 에이전트 그래프(위 agent ⇄ tools) 실행, tool_* 에 agent 붙여 중계, agent_end
+                            │     │
+                            └─ [merge]  위임 호출 순서대로 tool_calls·lsoa_codes·boroughs 합치기 + ToolMessage
+```
+
+한도: 위임 깊이 1(전문 에이전트는 위임 불가), `max_rounds` 2, `max_delegations` 4, 전문 에이전트 도구 호출 합계 `max_tool_calls` 10.
 
 ### 오류 처리
 

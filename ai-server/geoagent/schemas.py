@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any, Literal
 
 from langchain_core.messages import AIMessage
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, SerializerFunctionWrapHandler, model_serializer
 
 
 MAX_HISTORY_MESSAGES = 40
@@ -22,7 +22,7 @@ class HistoryMessage(BaseModel):
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=2000, description="사용자 질문")
     session_id: str | None = Field(default=None, description="대화를 이어갈 세션 ID. 없으면 새로 만든다.")
-    agent: str | None = Field(default=None, description="에이전트 이름(GET /agents의 name). 생략하면 geo-agent.")
+    agent: str | None = Field(default=None, description="에이전트 이름(GET /agents의 name). 생략하면 기본 에이전트(orchestrator).")
     history: list[HistoryMessage] = Field(
         default_factory=list,
         max_length=MAX_HISTORY_MESSAGES,
@@ -33,6 +33,15 @@ class ChatRequest(BaseModel):
 class ToolCallRecord(BaseModel):
     name: str
     args: dict[str, Any]
+    # (6일 차) 오케스트레이터 아래에서 이 도구를 부른 전문 에이전트 이름. 단일 에이전트 응답에는 키 자체가 없다(하위 호환).
+    agent: str | None = None
+
+    @model_serializer(mode="wrap")
+    def _omit_empty_agent(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        data = handler(self)
+        if data.get("agent") is None:
+            data.pop("agent", None)
+        return data
 
 
 class ChatResponse(BaseModel):
@@ -49,6 +58,7 @@ class AgentInfo(BaseModel):
     display_name: str
     role: str
     tools: list[str]
+    delegates: list[str] = Field(default_factory=list, description="(6일 차) 오케스트레이터가 일을 맡기는 전문 에이전트. 일반 에이전트는 빈 목록")
 
 
 class AgentList(BaseModel):

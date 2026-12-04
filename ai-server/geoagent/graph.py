@@ -11,6 +11,9 @@
 - 도구 호출 한도(max_tool_calls)에 닿으면 agent는 도구 없이 LLM을 불러 지금까지의 결과로 답하게 한다.
 - 대화 기록은 체크포인터에 thread_id별로 남는다. 아래 "턴 단위" 필드는 매 질문마다 초기화한다.
 
+6일 차: 오케스트레이터가 이 그래프를 전문 에이전트(숙소·치안)의 실행기로도 쓴다(`orchestrator.py`).
+그때는 입력에 `tool_budget`을 넣어 이번 위임에서 쓸 수 있는 도구 호출 수를 정의의 `max_tool_calls`보다 작게 줄인다.
+
 3일 차: 노드를 `async`로 바꿨다. LLM은 `ainvoke`, 도구는 `httpx.AsyncClient` 기반 코루틴이라
 스트리밍 중에도 이벤트 루프가 막히지 않는다. 그래서 그래프는 `ainvoke`/`astream`으로만 실행한다.
 """
@@ -47,6 +50,8 @@ class AgentState(TypedDict, total=False):
     tool_calls: list[dict[str, Any]]
     lsoa_codes: list[str]
     boroughs: list[str]
+    # (선택) 이번 턴의 도구 호출 한도. 없으면 정의의 max_tool_calls. 오케스트레이터가 위임할 때 넣는다.
+    tool_budget: int
 
 
 def new_turn_input(message: str) -> AgentState:
@@ -90,8 +95,10 @@ def build_graph(
     llm: BaseChatModel,
     tools: list[BaseTool],
     spec: AgentSpec,
-    checkpointer: BaseCheckpointSaver | None = None,
+    checkpointer: BaseCheckpointSaver | bool | None = None,
 ):
+    """checkpointer: 대화 기억 저장소. 전문 에이전트처럼 기억이 필요 없는 실행기는 `False`
+    (다른 그래프의 노드 안에서 실행될 때 부모의 체크포인터를 물려받지 않게 한다)."""
     allowed = [t for t in tools if t.name in spec.tools]
     tools_by_name = {t.name: t for t in allowed}
     llm_with_tools = llm.bind_tools(allowed)
@@ -99,9 +106,12 @@ def build_graph(
 
     # ---- 노드 -------------------------------------------------------------------
 
+    def limit_of(state: AgentState) -> int:
+        return state.get("tool_budget") or spec.max_tool_calls
+
     async def agent(state: AgentState) -> dict[str, Any]:
         messages = [system, *state["messages"]]
-        if state.get("tool_call_count", 0) >= spec.max_tool_calls:
+        if state.get("tool_call_count", 0) >= limit_of(state):
             response = await llm.ainvoke([*messages, SystemMessage(content=LIMIT_REACHED_NOTE)])
         else:
             response = await llm_with_tools.ainvoke(messages)
@@ -112,6 +122,7 @@ def build_graph(
         assert isinstance(last, AIMessage)
         emit = get_stream_writer()
         used = state.get("tool_call_count", 0)
+        limit = limit_of(state)
         lsoa_codes = list(state.get("lsoa_codes", []))
         boroughs = list(state.get("boroughs", []))
         records = list(state.get("tool_calls", []))
@@ -124,8 +135,8 @@ def build_graph(
                 "id": call_id, "name": name, "args": args, "label": spec.label_for(name),
             }})
             # OpenAI는 모든 tool_call에 대응하는 ToolMessage를 요구하므로, 건너뛰는 호출에도 결과를 남긴다.
-            if used >= spec.max_tool_calls:
-                content = _error("tool_limit_reached", f"도구 호출 한도({spec.max_tool_calls}회)를 넘었습니다. 지금까지의 결과로 답하세요.")
+            if used >= limit:
+                content = _error("tool_limit_reached", f"도구 호출 한도({limit}회)를 넘었습니다. 지금까지의 결과로 답하세요.")
             elif name not in tools_by_name:
                 content = _error("unknown_tool", f"알 수 없는 도구: {name}. 가능한 값: {sorted(tools_by_name)}")
             else:

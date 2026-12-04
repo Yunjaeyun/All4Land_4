@@ -26,6 +26,12 @@ aside.agent-chat-panel { width: min(380px, calc(100vw - 32px)); }
 .agent-step.fail { color: var(--warn); }
 @keyframes agent-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .agent-step.running .agent-step-icon::before { animation: none; } }
+/* 6일 차: 오케스트레이터의 위임 줄("치안 에이전트 · 맡은 일")과 그 아래 전문 에이전트의 도구 줄 */
+.agent-step.agent-delegate { flex-wrap: wrap; color: var(--ink); font-weight: 600; }
+.agent-step.agent-delegate > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.agent-substeps { display: grid; gap: 3px; flex-basis: 100%; margin: 2px 0 0 7px; padding: 0 0 0 14px; border-left: 2px solid var(--seg); list-style: none; font-weight: 400; }
+.agent-substeps:empty { display: none; }
+.agent-step.agent-substep { font-size: 11.5px; }
 
 .agent-answer { margin: 0; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: 14px 14px 14px 4px; background: #ffffff; color: var(--ink); font-size: 13px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .agent-answer:empty { display: none; }

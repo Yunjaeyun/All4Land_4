@@ -13,7 +13,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 AI_SERVER_DIR = Path(__file__).resolve().parent.parent
 REPO_ROOT = AI_SERVER_DIR.parent
 DEFAULT_AGENTS_DIR = AI_SERVER_DIR / "agents"
-DEFAULT_AGENT = "geo-agent"
+# 6일 차: 기본 에이전트를 오케스트레이터로 바꿨다. 단일 에이전트로 돌아가려면 DEFAULT_AGENT=geo-agent.
+DEFAULT_AGENT = "orchestrator"
 
 
 class Settings(BaseSettings):

@@ -5,10 +5,13 @@ LangGraph `astream`을 세 가지 모드로 동시에 듣는다.
 | stream_mode | 받는 것                                   | 내보내는 SSE 이벤트          |
 |-------------|-------------------------------------------|------------------------------|
 | `custom`    | tools 노드가 `get_stream_writer()`로 쓴 값 | `tool_start`, `tool_end`     |
-| `messages`  | agent 노드 LLM의 토큰(AIMessageChunk)     | `token`                      |
+|             | (6일 차) 오케스트레이터의 위임 노드가 쓴 값 | `agent_start`, `agent_end`, `agent`가 붙은 `tool_*` |
+| `messages`  | agent(오케스트레이터는 orchestrator) 노드 LLM의 토큰 | `token`                |
 | `values`    | 단계마다 전체 상태                          | (마지막 값으로) `done`        |
 
 이벤트 순서: `session` → (`tool_start` → `tool_end`)* → `token`* → `done`.
+오케스트레이터: `session` → (`agent_start`* → 전문 에이전트들의 `tool_start`/`tool_end`(agent 포함) → `agent_end`*)* → `token`* → `done`.
+전문 에이전트 안의 LLM 토큰은 LangGraph가 하위 그래프 메시지로 보고 걸러 주므로 `token`에 섞이지 않는다.
 도중에 예외가 나면 `error` 하나로 끝낸다. 도구 오류(ok=false)는 예외가 아니라 `tool_end(ok=false)`이고 스트림은 계속된다.
 """
 
@@ -28,7 +31,7 @@ from geoagent.schemas import chat_response, message_text
 logger = logging.getLogger(__name__)
 
 STREAM_MODES = ["custom", "messages", "values"]
-ANSWER_NODE = "agent"
+ANSWER_NODES = ("agent", "orchestrator")  # 최종 답을 쓰는 노드: 단일 에이전트 / 오케스트레이터
 
 Event = tuple[str, dict[str, Any]]
 
@@ -66,7 +69,7 @@ async def chat_events(
 
 def _answer_token(message: Any, metadata: dict[str, Any]) -> str:
     """agent 노드 LLM이 낸 텍스트 조각만 고른다. 도구 호출 조각·ToolMessage·사용자 입력은 버린다."""
-    if metadata.get("langgraph_node") != ANSWER_NODE or not isinstance(message, AIMessage):
+    if metadata.get("langgraph_node") not in ANSWER_NODES or not isinstance(message, AIMessage):
         return ""
     if message.tool_calls or getattr(message, "tool_call_chunks", None):
         return ""

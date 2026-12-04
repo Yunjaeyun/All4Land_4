@@ -133,27 +133,26 @@ def spatial_client(handler=spring_handler):
     return SpatialApiClient("http://spring.test", transport=httpx.MockTransport(handler))
 
 
-def make_runtime(llms, handler=spring_handler, agents_dir=None):
+def make_runtime(llms, handler=spring_handler, agents_dir=None, default_agent="geo-agent"):
     """실제 agents/ 정의 + 가짜 Spring + 에이전트별 가짜 LLM으로 AgentRuntime을 만든다.
 
     llms: {에이전트 이름: 가짜 LLM} 또는 가짜 LLM 하나(모든 에이전트에 사용).
+    그래프는 실제 서버와 같은 `make_graph_factory`로 만든다(오케스트레이터 → 전문 에이전트 연결 포함).
     돌려주는 값: (runtime, spatial_client) — 테스트가 끝나면 client를 닫는다.
     """
     from langgraph.checkpoint.memory import InMemorySaver
 
     from geoagent.config import DEFAULT_AGENTS_DIR
-    from geoagent.graph import build_graph
     from geoagent.registry import AgentRegistry
-    from geoagent.runtime import AgentRuntime
+    from geoagent.runtime import AgentRuntime, make_graph_factory
     from geoagent.tools import build_tools
 
     client = spatial_client(handler)
     tools = build_tools(client)
     registry = AgentRegistry.load(agents_dir or DEFAULT_AGENTS_DIR, available_tools=[t.name for t in tools])
-    checkpointer = InMemorySaver()
 
-    def factory(spec):
-        llm = llms[spec.name] if isinstance(llms, dict) else llms
-        return build_graph(llm, tools, spec, checkpointer=checkpointer)
+    def llm_for(spec):
+        return llms[spec.name] if isinstance(llms, dict) else llms
 
-    return AgentRuntime(registry, factory, "geo-agent"), client
+    factory = make_graph_factory(registry, tools, llm_for, InMemorySaver())
+    return AgentRuntime(registry, factory, default_agent), client

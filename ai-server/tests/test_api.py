@@ -36,14 +36,16 @@ def test_health(client):
     body = client.get("/health").json()
     assert body["status"] == "ok"
     assert body["openai_key_configured"] is False
-    assert body["agents"] == ["geo-agent"]
+    assert body["agents"] == ["accommodation-agent", "geo-agent", "orchestrator", "safety-agent"]
     assert "api_key" not in str(body).replace("openai_key_configured", "")
 
 
 def test_agents_lists_definitions(client):
     body = client.get("/agents").json()
-    assert body["default_agent"] == "geo-agent"
-    assert body["agents"] == [{
+    assert body["default_agent"] == "geo-agent"  # make_runtime 기본값. 실제 서버 기본값은 orchestrator (아래 설정 테스트)
+    agents = {a["name"]: a for a in body["agents"]}
+    assert list(agents) == ["accommodation-agent", "geo-agent", "orchestrator", "safety-agent"]
+    assert agents["geo-agent"] == {
         "name": "geo-agent",
         "display_name": "GeoAgent",
         "role": "런던 숙소·동네 공간분석 도우미",
@@ -51,7 +53,12 @@ def test_agents_lists_definitions(client):
             "get_indicator_definitions", "search_lsoas", "get_lsoa_detail",
             "summarize_boroughs", "search_accommodations",
         ],
-    }]
+        "delegates": [],
+    }
+    assert agents["orchestrator"]["tools"] == []
+    assert agents["orchestrator"]["delegates"] == ["safety-agent", "accommodation-agent"]
+    assert agents["safety-agent"]["display_name"] == "치안 에이전트"
+    assert agents["accommodation-agent"]["display_name"] == "숙소 에이전트"
     assert "system_prompt" not in str(body)  # 프롬프트 본문은 공개하지 않는다
 
 
@@ -125,7 +132,7 @@ def test_without_key_chat_is_503_but_agents_work():
     assert response.status_code == 503
     assert "OPENAI_API_KEY" in response.json()["detail"]
     assert stream.status_code == 503
-    assert agents.status_code == 200 and agents.json()["default_agent"] == "geo-agent"
+    assert agents.status_code == 200 and agents.json()["default_agent"] == "orchestrator"
 
 
 def test_invalid_agent_definitions_fail_at_startup(tmp_path):
@@ -144,5 +151,5 @@ def test_empty_env_values_fall_back_to_defaults(monkeypatch):
     assert s.openai_model == "gpt-5-mini"
     assert s.has_openai_key is False
     assert s.spatial_api_base_url == "http://localhost:8080"
-    assert s.default_agent == "geo-agent"
+    assert s.default_agent == "orchestrator"  # 6일 차: 기본 에이전트 = 오케스트레이터
     assert s.agents_dir == DEFAULT_AGENTS_DIR

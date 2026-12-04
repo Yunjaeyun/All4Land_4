@@ -147,3 +147,86 @@ def test_runtime_requires_default_agent_and_caches_graphs(tmp_path):
     assert spec.name == "test-agent"
     assert runtime.graph(spec) is runtime.graph(spec)
     assert built == ["test-agent"]
+
+
+# ---- 6일 차: 오케스트레이터 + 전문 에이전트 ------------------------------------------
+
+ORCH_YAML = """name: {name}
+display_name: Orch
+role: 조율자
+delegates: [test-agent]
+max_delegations: 3
+max_rounds: 1
+max_tool_calls: 6
+"""
+ORCH_SOUL = "# {display_name}\n{delegates}\n최대 {max_rounds}번, {max_delegations}번\n## How I work\n- 위임\n## Never\n- 추측\n"
+
+
+def test_real_registry_loads_orchestrator_and_two_specialists():
+    registry = AgentRegistry.load(DEFAULT_AGENTS_DIR, available_tools=TOOLS)
+    assert registry.names() == ["accommodation-agent", "geo-agent", "orchestrator", "safety-agent"]
+
+    orchestrator = registry.get("orchestrator")
+    assert orchestrator.is_orchestrator and orchestrator.tools == []
+    assert orchestrator.delegates == ["safety-agent", "accommodation-agent"]
+    assert (orchestrator.max_delegations, orchestrator.max_rounds, orchestrator.max_tool_calls) == (4, 2, 10)
+    assert "{delegates}" in orchestrator.system_prompt  # 다른 정의가 필요해서 그래프를 만들 때 채운다
+    assert "최대 2번" in orchestrator.system_prompt and "{max_rounds}" not in orchestrator.system_prompt
+    assert orchestrator.summary()["delegates"] == ["safety-agent", "accommodation-agent"]
+
+    safety = registry.get("safety-agent")
+    assert not safety.is_orchestrator
+    assert safety.tools == ["summarize_boroughs", "search_lsoas", "get_lsoa_detail", "get_indicator_definitions"]
+    assert safety.label_for("summarize_boroughs") == "자치구 비교 중"
+    accommodation = registry.get("accommodation-agent")
+    assert accommodation.tools == ["search_accommodations", "search_lsoas", "get_lsoa_detail"]
+    assert "summarize_boroughs" not in accommodation.tools  # 치안 비교는 맡지 않는다
+    for spec, phrases in (
+        (safety, ("## Never", "범위 밖을 판단하지 않는다", "추측하지 않는다", "안전을 보장하지 않는다", "숙소 에이전트의 일", "최대 5번")),
+        (accommodation, ("## Never", "범위 밖을 판단하지 않는다", "추측하지 않는다", "치안 에이전트의 일", "720")),
+        (orchestrator, ("## Never", "추측하지 않는다", "delegate_task", "확인하지 못했다")),
+    ):
+        for phrase in phrases:
+            assert phrase in spec.system_prompt, (spec.name, phrase)
+    assert "delegates" not in registry.get("geo-agent").summary()  # 일반 에이전트 정보는 3일 차와 같다
+
+
+def test_orchestrator_definition_rules(tmp_path):
+    make_agent(tmp_path, "test-agent")
+    make_agent(tmp_path, "orch", yaml_text=ORCH_YAML, soul=ORCH_SOUL)
+    registry = AgentRegistry.load(tmp_path, available_tools=TOOLS)
+    orch = registry.get("orch")
+    assert orch.is_orchestrator and orch.delegates == ["test-agent"]
+    assert (orch.max_delegations, orch.max_rounds, orch.max_tool_calls) == (3, 1, 6)
+    assert "최대 1번, 3번" in orch.system_prompt
+
+
+@pytest.mark.parametrize(
+    ("yaml_text", "match"),
+    [
+        (ORCH_YAML + "tools: [search_lsoas]\n", "함께 쓸 수 없습니다"),
+        (ORCH_YAML.replace("delegates: [test-agent]", "delegates: []"), "비어 있지 않은"),
+        (ORCH_YAML.replace("delegates: [test-agent]", "delegates: [orch]"), "자기 자신"),
+        (ORCH_YAML.replace("delegates: [test-agent]", "delegates: [test-agent, test-agent]"), "두 번"),
+        (ORCH_YAML.replace("max_rounds: 1", "max_rounds: 0"), "max_rounds"),
+        ("name: {name}\ndisplay_name: O\nrole: r\n", "tools"),
+    ],
+    ids=["tools-and-delegates", "empty-delegates", "self", "duplicate", "zero-rounds", "neither"],
+)
+def test_invalid_orchestrator_definitions(tmp_path, yaml_text, match):
+    folder = make_agent(tmp_path, "orch", yaml_text=yaml_text, soul=ORCH_SOUL)
+    with pytest.raises(AgentSpecError, match=match):
+        load_agent_dir(folder, available_tools=TOOLS)
+
+
+def test_registry_checks_delegate_targets_and_depth(tmp_path):
+    make_agent(tmp_path, "orch", yaml_text=ORCH_YAML.replace("[test-agent]", "[missing-agent]"), soul=ORCH_SOUL)
+    with pytest.raises(AgentSpecError, match="missing-agent"):
+        AgentRegistry.load(tmp_path, available_tools=TOOLS)
+
+    nested = tmp_path / "nested"
+    make_agent(nested, "test-agent")
+    make_agent(nested, "orch", yaml_text=ORCH_YAML, soul=ORCH_SOUL)
+    make_agent(nested, "boss", yaml_text=ORCH_YAML.replace("[test-agent]", "[orch]"), soul=ORCH_SOUL)
+    with pytest.raises(AgentSpecError, match="위임 깊이"):  # 오케스트레이터에게 위임 금지 → 무한 위임 불가
+        AgentRegistry.load(nested, available_tools=TOOLS)

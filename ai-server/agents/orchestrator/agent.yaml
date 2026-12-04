@@ -1,0 +1,12 @@
+# 오케스트레이터 (6일 차). 직접 도구를 쓰지 않고, 질문을 전문 에이전트에게 나눠 맡긴 뒤 결과를 합쳐 답한다.
+# tools 대신 delegates를 쓴다. 위임 대상은 레지스트리에서 이름으로 찾고, 오케스트레이터는 위임 대상이 될 수 없다(깊이 1).
+name: orchestrator
+display_name: GeoAgent 오케스트레이터
+role: 런던 숙소·동네 질문을 전문 에이전트에게 나눠 맡기고 결과를 합치는 조율자
+language: ko
+delegates:
+  - safety-agent
+  - accommodation-agent
+max_delegations: 4                  # 한 질문에서 위임할 수 있는 총횟수
+max_rounds: 2                       # 위임 왕복 횟수 (앞 결과를 보고 한 번 더 맡기는 경우까지)
+max_tool_calls: 10                  # 전문 에이전트들이 부르는 도구 호출 합계. 위임마다 남은 예산을 나눠 준다
