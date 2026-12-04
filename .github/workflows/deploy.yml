@@ -1,5 +1,5 @@
-# main에 push되면 이미지 빌드(GHCR) → VM 배포 순서로 진행한다.
-# 따로 테스트 단계는 두지 않는다. 컴파일이 깨지면 이미지 빌드에서 실패한다.
+# main에 push되면 테스트 → 이미지 빌드(GHCR) → VM 배포 순서로 진행한다.
+# 7일 차: 테스트 3종(Spring·AI 서버·화면 JS)이 모두 통과해야 이미지를 만든다. AI 서버 이미지도 함께 만든다.
 # VM(e2-micro)은 RAM이 1GB라 이미지를 직접 빌드하지 않고 받아서 실행만 한다.
 name: Deploy
 
@@ -13,17 +13,68 @@ concurrency:
   group: deploy
   cancel-in-progress: false
 
-env:
-  IMAGE: ghcr.io/yunjaeyun/all4land_4
-
 jobs:
+  # ---- 테스트 (세 job이 동시에 돈다. 모두 오프라인: DB·OpenAI 없이) ----
+  test-spring:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      # DB가 필요한 테스트(AGENT_DB_TEST_URL 등)는 환경변수가 없으면 건너뛴다
+      - run: ./gradlew test --no-daemon
+
+  test-ai-server:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: ai-server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          # Docker 이미지(ai-server/Dockerfile)와 같은 버전
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: ai-server/pyproject.toml
+      - run: pip install -e ".[dev]"
+      # 가짜 LLM·가짜 Spring으로 돈다. OPENAI_API_KEY는 넣지 않는다
+      - run: python -m pytest
+
+  test-js:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: node --test src/test/js/*.test.cjs
+
+  # ---- 이미지 (테스트가 모두 통과한 뒤에만) ----
   image:
+    needs: [test-spring, test-ai-server, test-js]
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
+    outputs:
+      repo: ${{ steps.name.outputs.repo }}
     steps:
       - uses: actions/checkout@v4
+
+      # 이미지 이름은 저장소 이름에서 만든다 (fork에서도 그 fork의 GHCR로 올라간다).
+      # GHCR 이름은 소문자만 되므로 Yunjaeyun/All4Land_4 → ghcr.io/yunjaeyun/all4land_4
+      - id: name
+        run: echo "repo=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@v3
 
@@ -33,15 +84,27 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - uses: docker/build-push-action@v6
+      - name: backend 이미지
+        uses: docker/build-push-action@v6
         with:
           context: .
           push: true
           tags: |
-            ${{ env.IMAGE }}:latest
-            ${{ env.IMAGE }}:${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+            ${{ steps.name.outputs.repo }}:latest
+            ${{ steps.name.outputs.repo }}:${{ github.sha }}
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+
+      - name: ai-server 이미지
+        uses: docker/build-push-action@v6
+        with:
+          context: ai-server
+          push: true
+          tags: |
+            ${{ steps.name.outputs.repo }}-ai-server:latest
+            ${{ steps.name.outputs.repo }}-ai-server:${{ github.sha }}
+          cache-from: type=gha,scope=ai-server
+          cache-to: type=gha,mode=max,scope=ai-server
 
   deploy:
     needs: image
@@ -52,13 +115,15 @@ jobs:
           host: ${{ secrets.VM_HOST }}
           username: ${{ secrets.VM_USER }}
           key: ${{ secrets.VM_SSH_KEY }}
+          # OPENAI_API_KEY·GEOAGENT_INTERNAL_TOKEN은 GitHub Secrets가 아니라 VM의 ~/All4Land_4/.env에 둔다 (docs/deploy.md)
           script: |
             set -e
             cd ~/All4Land_4
             # compose 파일 변경도 함께 반영한다 (.env는 git 제외 대상이라 그대로 남는다)
             git checkout -q main
             git pull -q --ff-only
+            export IMAGE_REPO=${{ needs.image.outputs.repo }}
             export IMAGE_TAG=${{ github.sha }}
-            docker compose pull backend
+            docker compose pull backend ai-server
             docker compose up -d
             docker image prune -f

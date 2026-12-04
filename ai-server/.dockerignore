@@ -1,0 +1,17 @@
+# ai-server 이미지에는 geoagent/, agents/, pyproject.toml만 들어간다. 나머지는 빌드 컨텍스트에서 뺀다.
+.venv/
+venv/
+**/__pycache__/
+**/*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+tests/
+scripts/
+README.md
+Dockerfile
+.dockerignore
+# 비밀값은 이미지에 넣지 않는다 (환경변수로 받는다)
+.env
+.env.*
