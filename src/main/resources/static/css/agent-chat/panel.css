@@ -14,6 +14,9 @@ aside.agent-chat-panel { width: min(380px, calc(100vw - 32px)); }
 .agent-chat-log { display: grid; gap: 14px; margin: 0 0 12px; }
 .agent-chat-log:empty { display: none; }
 .agent-turn { display: grid; gap: 8px; }
+/* 8일 차: 그리드 항목의 기본 min-width(auto) 때문에 넓은 표가 말풍선·대화 칸 전체를 패널 밖으로 넓혀 글이 잘렸다(모바일 390px).
+   칸은 패널 폭을 넘지 않게 하고, 넓은 표는 .agent-answer-table 안에서 가로 스크롤한다 */
+.agent-chat-log > *, .agent-turn > * { min-width: 0; }
 .agent-question { justify-self: end; max-width: 88%; margin: 0; padding: 9px 12px; border-radius: 14px 14px 4px 14px; background: var(--ink); color: #ffffff; font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .agent-steps { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
@@ -45,7 +48,7 @@ aside.agent-chat-panel { width: min(380px, calc(100vw - 32px)); }
 .agent-answer li { white-space: pre-wrap; }
 .agent-answer li + li { margin-top: 2px; }
 .agent-answer code { padding: 0 4px; border-radius: 4px; background: rgba(0, 0, 0, 0.05); font-size: 12px; }
-.agent-answer-table { overflow-x: auto; white-space: normal; }
+.agent-answer-table { max-width: 100%; overflow-x: auto; white-space: normal; }
 .agent-answer table { border-collapse: collapse; font-size: 12px; min-width: 100%; }
 .agent-answer th, .agent-answer td { padding: 4px 8px; border: 1px solid var(--line-2); text-align: left; vertical-align: top; overflow-wrap: normal; }
 .agent-answer th { background: rgba(0, 0, 0, 0.03); font-weight: 700; white-space: nowrap; }
