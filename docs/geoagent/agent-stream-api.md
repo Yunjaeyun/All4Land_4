@@ -5,6 +5,8 @@ AI 서버(`ai-server/`, FastAPI) 기본 주소는 `http://localhost:8000`이다.
 
 > 3일 차 기준. 실제 서버 실행 확인은 PC 성능 때문에 하지 않았고, 아래 형식은 오프라인 테스트(가짜 LLM·가짜 Spring)로 검증했다.
 > 5일 차: 요청에 선택 필드 `history` 추가(2장), Spring 대화 기록 API 추가(6장).
+> 6일 차: 기본 에이전트가 **오케스트레이터**(`orchestrator`)로 바뀌었다. SSE에 `agent_start`/`agent_end` 이벤트, `tool_start`/`tool_end`와
+> `tool_calls` 항목에 선택 필드 `agent`가 추가됐다(4장 "오케스트레이터 이벤트"). 모두 **추가만** 했으므로 기존 화면은 그대로 동작한다.
 
 ## 한눈에 보기
 
@@ -21,21 +23,23 @@ AI 서버(`ai-server/`, FastAPI) 기본 주소는 `http://localhost:8000`이다.
 
 ```json
 {
-  "default_agent": "geo-agent",
+  "default_agent": "orchestrator",
   "agents": [
-    {
-      "name": "geo-agent",
-      "display_name": "GeoAgent",
-      "role": "런던 숙소·동네 공간분석 도우미",
-      "tools": ["get_indicator_definitions", "search_lsoas", "get_lsoa_detail", "summarize_boroughs", "search_accommodations"]
-    }
+    { "name": "accommodation-agent", "display_name": "숙소 에이전트", "role": "런던 숙소 가격·조건 분석 전문가",
+      "tools": ["search_accommodations", "search_lsoas", "get_lsoa_detail"], "delegates": [] },
+    { "name": "geo-agent", "display_name": "GeoAgent", "role": "런던 숙소·동네 공간분석 도우미",
+      "tools": ["get_indicator_definitions", "search_lsoas", "get_lsoa_detail", "summarize_boroughs", "search_accommodations"], "delegates": [] },
+    { "name": "orchestrator", "display_name": "GeoAgent 오케스트레이터", "role": "런던 숙소·동네 질문을 전문 에이전트에게 나눠 맡기고 결과를 합치는 조율자",
+      "tools": [], "delegates": ["safety-agent", "accommodation-agent"] },
+    { "name": "safety-agent", "display_name": "치안 에이전트", "role": "런던 자치구·동네 치안 분석 전문가",
+      "tools": ["summarize_boroughs", "search_lsoas", "get_lsoa_detail", "get_indicator_definitions"], "delegates": [] }
   ]
 }
 ```
 
 - `name`: `/chat`·`/chat/stream`의 `agent` 값으로 보낸다. 화면에는 `display_name`을 보여준다.
-- 지금은 `geo-agent` 하나뿐이다. 6일 차에 숙소·치안 에이전트가 같은 형식으로 추가될 예정이므로, 목록이 여러 개라고 가정하고 만든다
-  (하나뿐이면 선택 UI를 숨겨도 된다).
+- (6일 차) 에이전트 4개. `delegates`가 있는 에이전트가 오케스트레이터다(직접 도구를 쓰지 않아 `tools`는 빈 목록).
+  전문 에이전트(`safety-agent`, `accommodation-agent`)도 혼자 부를 수 있다. 화면은 지금 기본 에이전트만 쓰므로 선택 UI는 없다.
 - OpenAI 키가 없어도 동작한다.
 
 ## 2. 요청 본문 (`/chat`, `/chat/stream` 공통)
@@ -48,7 +52,7 @@ AI 서버(`ai-server/`, FastAPI) 기본 주소는 `http://localhost:8000`이다.
 |---|---|---|
 | `message` | O | 1~2000자 |
 | `session_id` | X | 대화를 이어가려면 이전 응답의 `session_id`를 그대로 보낸다. 없으면 서버가 새로 만든다 |
-| `agent` | X | `GET /agents`의 `name`. 생략하면 `geo-agent` |
+| `agent` | X | `GET /agents`의 `name`. 생략하면 기본 에이전트(6일 차부터 `orchestrator`, 설정 `DEFAULT_AGENT`) |
 | `history` | X | (5일 차) 이전 대화 `[{ "role": "user" \| "assistant", "content": "…" }]`, 오래된 것부터. 최대 40건, `content`는 1~8000자. **이 세션의 대화 기억이 비어 있을 때만** 질문 앞에 채우고, 이미 있으면 무시한다 |
 
 - 세션은 **에이전트별로** 나뉜다. 같은 `session_id`라도 `agent`가 다르면 다른 대화다.
@@ -80,9 +84,10 @@ AI 서버(`ai-server/`, FastAPI) 기본 주소는 `http://localhost:8000`이다.
 | `answer` | 최종 답변. 마크다운(목록·굵게)이 섞일 수 있다 |
 | `lsoa_codes` | 지도에서 강조할 LSOA 코드. `london-lsoa-themes.json`의 `properties.code` |
 | `boroughs` | 지도에서 강조할 자치구. `properties.borough` |
-| `tool_calls` | 이번 질문에서 실제로 실행된 도구와 인자 (디버그·"이렇게 찾았어요" 표시용) |
+| `tool_calls` | 이번 질문에서 실제로 실행된 도구와 인자 (디버그·"이렇게 찾았어요" 표시용). (6일 차) 오케스트레이터 응답이면 항목마다 `agent`(그 도구를 부른 전문 에이전트 이름)가 있다. 단일 에이전트 응답에는 `agent` 키가 없다 |
 
 강조 목록은 이번 질문에서 **성공한** 도구 결과에서 순서대로, 중복 없이 모은다.
+오케스트레이터는 전문 에이전트 결과를 **위임한 순서대로** 합친다(끝난 순서와 무관). 실패한 전문 에이전트의 강조는 넣지 않고, 그 에이전트가 실제로 실행한 도구는 `tool_calls`에 남긴다.
 자치구 비교(`summarize_boroughs`)를 필터 없이 했으면 **상위 3곳만**(`limit`을 주었으면 그 수, 최대 5곳) 들어간다.
 
 ## 4. `POST /chat/stream` — SSE 스트리밍
@@ -100,13 +105,16 @@ data: <JSON>
 | 이벤트 | data | 언제 |
 |---|---|---|
 | `session` | `{session_id, agent}` | 항상 맨 처음 한 번 |
-| `tool_start` | `{id, name, args, label}` | 도구 실행 직전. `label`은 화면에 보여줄 한국어 진행 문구 |
-| `tool_end` | `{id, name, ok, error?, summary}` | 도구 실행 직후. `summary`는 "LSOA 10곳 찾음" 같은 짧은 결과 |
+| `tool_start` | `{id, name, args, label, agent?}` | 도구 실행 직전. `label`은 화면에 보여줄 한국어 진행 문구. `agent`는 6일 차 (아래) |
+| `tool_end` | `{id, name, ok, error?, summary, agent?}` | 도구 실행 직후. `summary`는 "LSOA 10곳 찾음" 같은 짧은 결과 |
+| `agent_start` | `{id, agent, display_name, task}` | (6일 차, 오케스트레이터만) 전문 에이전트에게 일을 맡김 |
+| `agent_end` | `{id, agent, display_name, ok, error?, summary}` | (6일 차, 오케스트레이터만) 그 전문 에이전트가 끝남 |
 | `token` | `{text}` | 최종 답변 조각. 이어 붙이면 답이 된다 |
 | `done` | `/chat` 응답과 **같은 객체** | 정상 종료. 마지막 이벤트 |
 | `error` | `{message}` | 도중 실패. 마지막 이벤트 |
 
-순서: `session` → (`tool_start` → `tool_end`) × 0~8번 → `token` × 0~N번 → `done` **또는** `error`
+순서(단일 에이전트, 예: `geo-agent`): `session` → (`tool_start` → `tool_end`) × 0~8번 → `token` × 0~N번 → `done` **또는** `error`  
+오케스트레이터(기본 에이전트)의 순서는 아래 "오케스트레이터 이벤트".
 
 - 스트림은 **반드시 `done` 또는 `error` 하나로 끝난다.** 둘 다 없이 연결이 끊기면 네트워크 문제로 보고 "연결이 끊겼어요"를 띄운다.
 - `tool_start`·`tool_end`는 같은 `id`로 짝이 맞는다(도구 호출 ID). 한 번에 여러 도구를 부르면 시작·끝이 차례로 반복된다.
@@ -115,6 +123,73 @@ data: <JSON>
 - `token`은 OpenAI 토큰 스트리밍에서 온다. **화면의 최종 답은 `done.answer`로 바꿔 쓴다**(토큰을 이어 붙인 값과 같지만, 드물게 모델이
   도구를 부르기 전에 쓴 문장이 토큰으로 섞일 수 있다. 토큰 뒤에 `tool_start`가 오면 그때까지의 토큰 영역을 비워도 된다).
 - `label`이 정의되지 않은 도구는 `"도구 실행 중"`이 온다.
+
+### 오케스트레이터 이벤트 (6일 차)
+
+기본 에이전트 `orchestrator`는 직접 도구를 부르지 않고 전문 에이전트에게 일을 맡긴다. 순서:
+
+```
+session
+→ ( agent_start × k                       ← 이번에 맡긴 위임들, 위임 호출 순서대로 먼저 전부
+    → 전문 에이전트들의 tool_start/tool_end  ← 둘 이상이면 동시에 실행되어 서로 섞여 올 수 있다
+    → agent_end × k                       ← 끝난 순서대로
+  ) × 0~2라운드                            ← 앞 결과를 보고 한 번 더 맡길 수 있다(최대 2라운드)
+→ token × 0~N                              ← 오케스트레이터의 최종(통합) 답만. 전문 에이전트의 중간 답은 token으로 오지 않는다
+→ done | error
+```
+
+보장하는 규칙 (테스트로 확인):
+
+- 한 라운드의 `agent_start`는 그 라운드의 어떤 `tool_*`보다 먼저, 위임 호출 순서대로 온다.
+- 같은 `agent`의 이벤트는 항상 `agent_start` → (`tool_start` → `tool_end`)* → `agent_end` 순서다. 다른 에이전트끼리는 섞일 수 있다.
+- 그 라운드의 모든 `agent_end`가 온 뒤에 다음 라운드 또는 `token`/`done`이 온다.
+- `tool_start`/`tool_end`의 `agent`는 그 도구를 부른 전문 에이전트 이름이다. 서로 다른 에이전트의 도구 호출 `id`가 같을 수 있으므로 **`agent` + `id`로 짝을 맞춘다.**
+  `agent`가 없으면 요청한 에이전트 자신의 도구다(`geo-agent` 등 단일 에이전트는 6일 차 전과 똑같은 이벤트).
+- `agent_start`·`agent_end`는 같은 `id`(위임 호출 ID)로 짝이 맞는다. `agent_end.ok=false`도 스트림 실패가 아니다. 오케스트레이터가 나머지 결과로 답을 이어간다.
+  `agent_end.error`: `agent_error`(전문 에이전트 실행 중 예외), `unknown_agent`(위임 목록에 없는 이름), `invalid_parameters`(빈 작업),
+  `delegation_limit_reached`(위임 한도), `tool_limit_reached`(도구 예산 소진). 거절된 위임은 `agent_start` 바로 뒤에 `agent_end(ok=false)`가 온다.
+- `agent_end.summary`: 성공이면 `"도구 2번 사용 · 지도 강조 3곳"`, 실패면 `"에이전트 실행 오류"` 같은 짧은 문구.
+
+한도 (`agents/orchestrator/agent.yaml`): 위임 깊이 1(전문 에이전트는 다시 위임하지 못함), 라운드 `max_rounds` 2, 위임 총횟수 `max_delegations` 4,
+전문 에이전트들의 도구 호출 합계 `max_tool_calls` 10(위임마다 남은 예산을 나눠 줌 — 둘이면 5회씩). 한도에 닿으면 오케스트레이터는 지금까지의 결과로 답한다.
+
+예시 (질문: "Camden에서 치안 괜찮은 동네의 숙소 찾아줘", 형식 설명용 값):
+
+```
+event: session
+data: {"session_id": "9b2e4c…", "agent": "orchestrator"}
+
+event: agent_start
+data: {"id": "call_a", "agent": "safety-agent", "display_name": "치안 에이전트", "task": "Camden에서 치안 등급 2 이하인 동네 3곳"}
+
+event: agent_start
+data: {"id": "call_b", "agent": "accommodation-agent", "display_name": "숙소 에이전트", "task": "Camden의 숙소 5개, 가격 낮은 순"}
+
+event: tool_start
+data: {"id": "call_1", "name": "search_lsoas", "args": {"borough": ["Camden"], "maxSafetyLevel": 2, "limit": 3}, "label": "치안 기준으로 동네 찾는 중", "agent": "safety-agent"}
+
+event: tool_start
+data: {"id": "call_2", "name": "search_accommodations", "args": {"borough": "Camden", "sort": "PRICE_ASC"}, "label": "숙소 찾는 중", "agent": "accommodation-agent"}
+
+event: tool_end
+data: {"id": "call_2", "name": "search_accommodations", "ok": true, "summary": "숙소 5개 찾음 (전체 412개)", "agent": "accommodation-agent"}
+
+event: tool_end
+data: {"id": "call_1", "name": "search_lsoas", "ok": true, "summary": "LSOA 3곳 찾음 (조건에 맞는 곳 41곳)", "agent": "safety-agent"}
+
+event: agent_end
+data: {"id": "call_b", "agent": "accommodation-agent", "display_name": "숙소 에이전트", "ok": true, "summary": "도구 1번 사용 · 지도 강조 4곳"}
+
+event: agent_end
+data: {"id": "call_a", "agent": "safety-agent", "display_name": "치안 에이전트", "ok": true, "summary": "도구 1번 사용 · 지도 강조 4곳"}
+
+event: token
+data: {"text": "치안 에이전트가 찾은 …"}
+
+event: done
+data: {"session_id": "9b2e4c…", "agent": "orchestrator", "answer": "…", "lsoa_codes": ["E01000…", "…"], "boroughs": ["Camden"], "tool_calls": [{"name": "search_lsoas", "args": {…}, "agent": "safety-agent"}, {"name": "search_accommodations", "args": {…}, "agent": "accommodation-agent"}]}
+
+```
 
 ### 스트림 시작 전 오류 (HTTP 상태 코드)
 
@@ -235,8 +310,10 @@ async function streamChat({ message, sessionId, agent }, handlers) {
 | 이벤트 | 화면 |
 |---|---|
 | `session` | `session_id` 저장(다음 질문에 보냄) |
-| `tool_start` | 진행 줄 추가: `label` + 스피너 (`id`로 찾을 수 있게) |
-| `tool_end` | 같은 `id`의 줄을 ✓ `summary` 또는 ⚠ `summary`로 바꿈 |
+| `tool_start` | 진행 줄 추가: `label` + 스피너 (`id`로 찾을 수 있게). `agent`가 있으면 그 위임 줄 아래에 "치안 에이전트: 자치구 비교 중" |
+| `tool_end` | 같은 (`agent`,) `id`의 줄을 ✓ `summary` 또는 ⚠ `summary`로 바꿈 |
+| `agent_start` | (6일 차) 위임 줄 추가: "치안 에이전트 · 맡은 일" + 스피너. 그때까지 받은 `token`은 비운다 |
+| `agent_end` | (6일 차) 같은 `id`의 위임 줄을 "✓ 치안 에이전트 완료 — summary" 또는 "⚠ 숙소 에이전트 — summary"로 바꿈 |
 | `token` | 답변 말풍선에 `text` 이어 붙임 |
 | `done` | 말풍선을 `answer`로 확정, `lsoa_codes`·`boroughs`로 지도 강조, 입력창 다시 활성화 |
 | `error` | 말풍선에 `message` 표시, 입력창 다시 활성화 |
@@ -246,7 +323,8 @@ CORS: AI 서버에는 CORS 설정이 없다. 4일 차에 Spring 중계로 정해
 ## 5. `GET /health`
 
 ```json
-{ "status": "ok", "model": "gpt-5-mini", "openai_key_configured": true, "spatial_api_base_url": "http://localhost:8080", "agents": ["geo-agent"] }
+{ "status": "ok", "model": "gpt-5-mini", "openai_key_configured": true, "spatial_api_base_url": "http://localhost:8080",
+  "agents": ["accommodation-agent", "geo-agent", "orchestrator", "safety-agent"] }
 ```
 
 키 값은 절대 내보내지 않는다.
