@@ -2,16 +2,32 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from langchain_core.messages import AIMessage
 from pydantic import BaseModel, Field
+
+
+MAX_HISTORY_MESSAGES = 40
+MAX_HISTORY_CONTENT = 8000
+
+
+class HistoryMessage(BaseModel):
+    """Spring이 DB에 저장해 둔 이전 대화 한 건 (5일 차). AI 서버 메모리에 그 대화가 없을 때만 쓴다."""
+
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=MAX_HISTORY_CONTENT)
 
 
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=2000, description="사용자 질문")
     session_id: str | None = Field(default=None, description="대화를 이어갈 세션 ID. 없으면 새로 만든다.")
     agent: str | None = Field(default=None, description="에이전트 이름(GET /agents의 name). 생략하면 geo-agent.")
+    history: list[HistoryMessage] = Field(
+        default_factory=list,
+        max_length=MAX_HISTORY_MESSAGES,
+        description="이전 대화(오래된 것부터). 이 세션의 대화 기억이 비어 있을 때만 그 앞에 채워 넣고, 이미 있으면 무시한다.",
+    )
 
 
 class ToolCallRecord(BaseModel):

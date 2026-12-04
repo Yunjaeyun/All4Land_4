@@ -14,7 +14,7 @@ from fastapi.responses import StreamingResponse
 
 from geoagent.agent_spec import AgentSpec
 from geoagent.config import Settings, get_settings
-from geoagent.graph import new_turn_input
+from geoagent.graph import turn_input
 from geoagent.registry import UnknownAgentError
 from geoagent.runtime import AgentRuntime, build_default_runtime, run_config
 from geoagent.schemas import AgentInfo, AgentList, ChatRequest, ChatResponse, chat_response
@@ -65,14 +65,15 @@ def create_app(runtime: AgentRuntime | None = None, settings: Settings | None = 
     @app.post("/chat", response_model=ChatResponse)
     async def chat(request: ChatRequest) -> ChatResponse:
         spec, graph, session_id = prepare(request)
-        state = await graph.ainvoke(new_turn_input(request.message), run_config(spec.name, session_id))
+        config = run_config(spec.name, session_id)
+        state = await graph.ainvoke(await turn_input(graph, config, request.message, request.history), config)
         return chat_response(session_id, spec.name, state)
 
     @app.post("/chat/stream")
     async def chat_stream(request: ChatRequest) -> StreamingResponse:
         spec, graph, session_id = prepare(request)
         return StreamingResponse(
-            sse_stream(graph, spec.name, session_id, request.message),
+            sse_stream(graph, spec.name, session_id, request.message, request.history),
             media_type="text/event-stream",
             headers=SSE_HEADERS,
         )

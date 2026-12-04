@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from typing import Annotated, Any, TypedDict
 
 from langchain_core.language_models import BaseChatModel
@@ -57,6 +58,32 @@ def new_turn_input(message: str) -> AgentState:
         "lsoa_codes": [],
         "boroughs": [],
     }
+
+
+def history_messages(history: Sequence[Any]) -> list[AnyMessage]:
+    """`ChatRequest.history`(role·content) → LangChain 메시지. user는 HumanMessage, assistant는 AIMessage."""
+    return [
+        HumanMessage(content=h.content) if h.role == "user" else AIMessage(content=h.content)
+        for h in history
+    ]
+
+
+async def turn_input(graph: Any, config: dict[str, Any], message: str, history: Sequence[Any] = ()) -> AgentState:
+    """새 질문의 그래프 입력. `history`가 있고 이 thread의 대화 기억이 **비어 있을 때만** 질문 앞에 채운다.
+
+    AI 서버가 다시 켜져 메모리(InMemorySaver)의 대화가 사라진 경우, Spring이 DB에 저장한 최근 대화를 보내 맥락을 되살린다.
+    이미 대화가 있으면(서버가 계속 떠 있었으면) history를 무시해 같은 대화가 두 번 들어가지 않게 한다.
+    """
+    turn = new_turn_input(message)
+    if history:
+        try:
+            snapshot = await graph.aget_state(config)
+        except ValueError:  # 체크포인터 없이 만든 그래프: 기억이 없으므로 항상 채운다
+            snapshot = None
+        existing = (snapshot.values or {}).get("messages") if snapshot is not None else None
+        if not existing:
+            turn["messages"] = [*history_messages(history), *turn["messages"]]
+    return turn
 
 
 def build_graph(

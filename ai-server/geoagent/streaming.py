@@ -16,12 +16,12 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from typing import Any
 
 from langchain_core.messages import AIMessage
 
-from geoagent.graph import new_turn_input
+from geoagent.graph import turn_input
 from geoagent.runtime import run_config
 from geoagent.schemas import chat_response, message_text
 
@@ -33,15 +33,17 @@ ANSWER_NODE = "agent"
 Event = tuple[str, dict[str, Any]]
 
 
-async def chat_events(graph: Any, agent: str, session_id: str, message: str) -> AsyncIterator[Event]:
+async def chat_events(
+    graph: Any, agent: str, session_id: str, message: str, history: Sequence[Any] = ()
+) -> AsyncIterator[Event]:
     """(이벤트 이름, data) 쌍을 차례로 내보낸다. 예외를 밖으로 던지지 않고 `error` 이벤트로 끝낸다."""
     yield "session", {"session_id": session_id, "agent": agent}
 
     final_state: dict[str, Any] | None = None
+    config = run_config(agent, session_id)
     try:
-        async for mode, chunk in graph.astream(
-            new_turn_input(message), run_config(agent, session_id), stream_mode=STREAM_MODES
-        ):
+        turn = await turn_input(graph, config, message, history)
+        async for mode, chunk in graph.astream(turn, config, stream_mode=STREAM_MODES):
             if mode == "custom":
                 if isinstance(chunk, dict) and "event" in chunk:
                     yield chunk["event"], chunk["data"]
@@ -76,6 +78,8 @@ def format_sse(event: str, data: dict[str, Any]) -> str:
     return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
 
-async def sse_stream(graph: Any, agent: str, session_id: str, message: str) -> AsyncIterator[str]:
-    async for event, data in chat_events(graph, agent, session_id, message):
+async def sse_stream(
+    graph: Any, agent: str, session_id: str, message: str, history: Sequence[Any] = ()
+) -> AsyncIterator[str]:
+    async for event, data in chat_events(graph, agent, session_id, message, history):
         yield format_sse(event, data)
