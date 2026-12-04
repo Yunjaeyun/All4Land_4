@@ -4,6 +4,7 @@
 AI 서버(`ai-server/`, FastAPI) 기본 주소는 `http://localhost:8000`이다. 공간 데이터(Spring) API는 `agent-api.md`.
 
 > 3일 차 기준. 실제 서버 실행 확인은 PC 성능 때문에 하지 않았고, 아래 형식은 오프라인 테스트(가짜 LLM·가짜 Spring)로 검증했다.
+> 5일 차: 요청에 선택 필드 `history` 추가(2장), Spring 대화 기록 API 추가(6장).
 
 ## 한눈에 보기
 
@@ -40,7 +41,7 @@ AI 서버(`ai-server/`, FastAPI) 기본 주소는 `http://localhost:8000`이다.
 ## 2. 요청 본문 (`/chat`, `/chat/stream` 공통)
 
 ```json
-{ "message": "안전하고 공원 많은 동네 3곳 추천해줘", "session_id": "선택", "agent": "선택" }
+{ "message": "안전하고 공원 많은 동네 3곳 추천해줘", "session_id": "선택", "agent": "선택", "history": [] }
 ```
 
 | 필드 | 필수 | 설명 |
@@ -48,9 +49,15 @@ AI 서버(`ai-server/`, FastAPI) 기본 주소는 `http://localhost:8000`이다.
 | `message` | O | 1~2000자 |
 | `session_id` | X | 대화를 이어가려면 이전 응답의 `session_id`를 그대로 보낸다. 없으면 서버가 새로 만든다 |
 | `agent` | X | `GET /agents`의 `name`. 생략하면 `geo-agent` |
+| `history` | X | (5일 차) 이전 대화 `[{ "role": "user" \| "assistant", "content": "…" }]`, 오래된 것부터. 최대 40건, `content`는 1~8000자. **이 세션의 대화 기억이 비어 있을 때만** 질문 앞에 채우고, 이미 있으면 무시한다 |
 
 - 세션은 **에이전트별로** 나뉜다. 같은 `session_id`라도 `agent`가 다르면 다른 대화다.
-- 세션은 서버 메모리에 있어서 **AI 서버를 다시 켜면 사라진다**(5일 차에 DB 저장 예정).
+- 세션 기억은 AI 서버 메모리(`InMemorySaver`)에 있어서 **AI 서버를 다시 켜면 사라진다.** 5일 차부터 대화의 원본은 Spring DB에 있고,
+  Spring이 이어 묻는 질문마다 저장된 최근 메시지를 `history`로 함께 보낸다. AI 서버가 다시 켜져 기억이 비어 있으면
+  `history`로 맥락을 되살리고(그 뒤로는 서버 기억에 쌓인다), 계속 떠 있었으면 `history`를 무시해 같은 대화가 두 번 들어가지 않는다.
+  - 판단 기준: `graph.aget_state(thread)`의 `messages`가 비어 있는가 (`geoagent/graph.py`의 `turn_input`).
+  - `history`의 `role`이 `user`/`assistant`가 아니거나, 비었거나, 41건 이상이면 422.
+  - 브라우저는 `history`를 보내지 않는다(Spring이 DB에서 만들어 붙인다). 브라우저가 보내도 Spring 요청 형식에 없는 필드라 무시된다.
 - `/chat`과 `/chat/stream`은 같은 세션을 공유한다. 섞어서 써도 대화가 이어진다.
 
 ## 3. `POST /chat` — 한 번에 응답
@@ -181,11 +188,12 @@ data: {"message": "답변을 만드는 중 오류가 발생했습니다 (APIConn
 > | 401 | 로그인 안 함 | 없음 |
 > | 403 | CSRF 헤더 없음 (`csrf.js`의 `csrfHeaders()`를 붙인다) | 없음 |
 > | 400 | `message` 공백·2000자 초과, `session_id`·`agent` 형식 오류 (AI 서버까지 가지 않음) | `{"message": "…"}` |
-> | 429 | 로그인 세션당 분당 호출 수 초과 (`geoagent.chat.requests-per-minute`, 기본 10) + `Retry-After` 헤더 | `{"message": "…"}` |
+> | 429 | 사용자당 분당 호출 수 초과 (`geoagent.chat.requests-per-minute`, 기본 10) 또는 하루 질문 수 초과 (`requests-per-day`, 기본 100, 서울 자정 기준. 5일 차) + `Retry-After` 헤더(초) | `{"message": "…"}` |
 > | 502 | AI 서버 연결 실패, 또는 JSON이 아닌 AI 서버 오류 | `{"message": "…"}` |
 > | 404 / 422 / 503 | AI 서버 오류를 상태·본문 그대로 전달 | `{"detail": …}` |
 >
-> - `session_id`는 **그 로그인 세션이 시작한 대화만** 이어 쓸 수 있다. 모르는 값을 보내면 Spring이 새 ID로 바꾸고, 새 ID는 `session` 이벤트로 온다.
+> - `session_id`는 **그 사용자의 저장된 대화만** 이어 쓸 수 있다 (5일 차부터 DB 기준. 4일 차는 로그인 세션 기준). 남의 ID·지운 대화·모르는 값을 보내면 Spring이 새 ID로 바꾸고, 새 ID는 `session` 이벤트로 온다.
+> - Spring은 중계하면서 질문(스트림 시작 때)과 답변(`done`)을 저장한다. `error`나 연결 끊김으로 끝나면 답변 대신 실패 행(`status: "error"`)을 남긴다. 스트림을 열기 전 실패(400/404/422/429/502/503)는 저장하지 않는다. 자세한 내용은 6장과 `day5-work-log.md`.
 > - 실제 화면 코드: `src/main/resources/static/js/agent-chat/stream.js` (아래 예시보다 꼼꼼한 SSE 해석기).
 
 브라우저 `EventSource`는 GET만 되므로 **`fetch` + `ReadableStream`**으로 읽는다. (아래는 AI 서버 직접 호출 예시)
@@ -242,3 +250,58 @@ CORS: AI 서버에는 CORS 설정이 없다. 4일 차에 Spring 중계로 정해
 ```
 
 키 값은 절대 내보내지 않는다.
+
+## 6. 대화 기록 API (Spring, 5일 차)
+
+브라우저가 부르는 Spring API다 (AI 서버에는 없음). **로그인 필수**(비로그인 401), `DELETE`는 CSRF 헤더 필요(없으면 403, `csrf.js`의 `csrfHeaders()`).
+대화 `id`는 AI 서버의 `session_id`와 같은 값이다. **남의 대화·지운 대화·형식이 틀린 ID는 모두 404** `{"message": "대화를 찾을 수 없습니다."}` —
+다른 사람의 대화 ID가 있는지조차 알 수 없게 한다.
+
+| 메서드 | 경로 | 용도 |
+|---|---|---|
+| `GET` | `/api/agent/conversations?page=0&size=20` | 내 대화 목록, 최근에 쓴 것(`updated_at`)부터. `page` 0 이상, `size` 1~50 (틀리면 400) |
+| `GET` | `/api/agent/conversations/{id}` | 대화 하나와 메시지 전체(오래된 것부터) |
+| `DELETE` | `/api/agent/conversations/{id}` | 대화 삭제 → 204. 지운 대화는 목록·조회·이어 쓰기에서 사라진다 |
+
+목록:
+
+```json
+{
+  "conversations": [
+    { "id": "9b2e4c…", "agent": "geo-agent", "title": "안전하고 공원 많은 동네 3곳 추천해줘",
+      "created_at": "2026-12-04T05:10:00Z", "updated_at": "2026-12-04T05:12:31Z" }
+  ],
+  "page": 0, "size": 20, "has_next": false
+}
+```
+
+- `title`: 첫 질문의 공백을 하나로 줄여 40자까지(넘으면 `…`).
+- 시각은 ISO-8601 UTC 문자열.
+
+대화 하나:
+
+```json
+{
+  "id": "9b2e4c…", "agent": "geo-agent", "title": "…", "created_at": "…", "updated_at": "…",
+  "messages": [
+    { "role": "user", "status": "ok", "content": "안전하고 공원 많은 동네 3곳 추천해줘",
+      "lsoa_codes": [], "boroughs": [], "tool_calls": null, "created_at": "…" },
+    { "role": "assistant", "status": "ok", "content": "…답변(마크다운)…",
+      "lsoa_codes": ["E01004016"], "boroughs": ["Southwark"],
+      "tool_calls": [{ "name": "search_lsoas", "args": { "limit": 3 } }], "created_at": "…" },
+    { "role": "user", "status": "ok", "content": "그 동네 숙소는?", "lsoa_codes": [], "boroughs": [], "tool_calls": null, "created_at": "…" },
+    { "role": "assistant", "status": "error", "content": "답변을 만드는 중 오류가 발생했습니다 (…)", "lsoa_codes": [], "boroughs": [], "tool_calls": null, "created_at": "…" }
+  ]
+}
+```
+
+| 필드 | 설명 |
+|---|---|
+| `role` | `user`(질문) / `assistant`(답변) |
+| `status` | `ok` / `error`. `error`면 `content`가 실패 문구(`error` 이벤트의 `message`, 또는 "AI 분석 서버와의 연결이 끊겼습니다…", "답변을 받는 도중 화면 연결이 끊겨…") |
+| `lsoa_codes`, `boroughs`, `tool_calls` | 답변의 `done` 이벤트 값 그대로. 화면은 마지막 정상 답변의 강조 목록으로 지도를 복원한다 |
+
+- 답이 없는 질문(드물게 저장 사이에 서버가 꺼진 경우)은 다음 메시지가 다시 `user`다. 화면은 "답변이 저장되지 않았어요"로 보여준다.
+- 지워도 하루 질문 수는 줄지 않는다(행을 숨김 처리). 이어 쓰기 규칙은 4장 "브라우저에서 읽기"의 Spring 표 아래 참고.
+- 실제 화면 코드: `src/main/resources/static/js/agent-chat/history.js`(API·변환), `chat.js`(목록·복원).
+
