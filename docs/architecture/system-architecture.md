@@ -170,7 +170,7 @@ flowchart LR
 ```text
 Browser --POST /api/agent/chat/stream--> backend (Spring, :8080 public as :80)
                                            |  login / CSRF / per-minute + daily limit
-                                           |  SSE relay (bytes unchanged) + save Q/A (stream timeout 120s)
+                                           |  SSE relay (bytes unchanged) + save Q/A (stream timeout 300s)
                                            |--POST /chat/stream + X-Internal-Token--> ai-server (:8000, internal only)
                                            |                                            |--HTTPS--> OpenAI API
                                            |<--GET /api/agent/** (tools)----------------|

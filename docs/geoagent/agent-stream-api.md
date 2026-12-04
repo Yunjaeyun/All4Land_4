@@ -275,7 +275,7 @@ data: {"message": "답변을 만드는 중 오류가 발생했습니다 (APIConn
 >
 > - `session_id`는 **그 사용자의 저장된 대화만** 이어 쓸 수 있다 (5일 차부터 DB 기준. 4일 차는 로그인 세션 기준). 남의 ID·지운 대화·모르는 값을 보내면 Spring이 새 ID로 바꾸고, 새 ID는 `session` 이벤트로 온다.
 > - Spring은 중계하면서 질문(스트림 시작 때)과 답변(`done`)을 저장한다. `error`나 연결 끊김으로 끝나면 답변 대신 실패 행(`status: "error"`)을 남긴다. 스트림을 열기 전 실패(400/404/422/429/502/503)는 저장하지 않는다. 자세한 내용은 6장과 `day5-work-log.md`.
-> - (7일 차) **스트림 전체 제한 시간** `geoagent.chat.stream-timeout`(기본 120초, 환경변수 `GEOAGENT_CHAT_STREAM_TIMEOUT`): 스트림이 열린 뒤 이 시간 안에 `done`/`error`가 없으면 Spring이 AI 서버 연결을 닫고
+> - (7일 차) **스트림 전체 제한 시간** `geoagent.chat.stream-timeout`(기본 300초 — 8일 차에 실측 최대 196초를 보고 120초에서 올림, 환경변수 `GEOAGENT_CHAT_STREAM_TIMEOUT`): 스트림이 열린 뒤 이 시간 안에 `done`/`error`가 없으면 Spring이 AI 서버 연결을 닫고
 >   `event: error` / `data: {"message": "답변이 너무 오래 걸려 중단했습니다. 질문을 나누어 다시 시도해 주세요."}`로 끝낸다. 기록에는 질문 + 실패 답변(`status: "error"`)이 남는다.
 >   (`response-timeout` 30초는 응답 헤더까지의 시간이라 헤더를 보낸 뒤 멈춘 스트림은 못 끊었다.)
 > - 실제 화면 코드: `src/main/resources/static/js/agent-chat/stream.js` (아래 예시보다 꼼꼼한 SSE 해석기).

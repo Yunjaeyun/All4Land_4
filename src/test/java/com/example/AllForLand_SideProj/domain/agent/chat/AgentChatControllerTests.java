@@ -97,7 +97,7 @@ class AgentChatControllerTests {
         assertThrows(IllegalArgumentException.class, () -> new AgentChatProperties(uri, s, s, 1, 1, zone, 10, Duration.ZERO, ""));
         assertThrows(IllegalArgumentException.class, () -> new AgentChatProperties(uri, s, s, 1, 1, zone, 10, Duration.ofSeconds(-1), ""));
         var defaults = new AgentChatProperties(uri, s, s, 1);
-        assertEquals(Duration.ofSeconds(120), defaults.streamTimeout());
+        assertEquals(Duration.ofSeconds(300), defaults.streamTimeout());
         assertFalse(defaults.hasInternalToken());
 
         var withToken = new AgentChatProperties(uri, s, s, 1, 1, zone, 10, Duration.ofSeconds(60), "  secret-value  ");

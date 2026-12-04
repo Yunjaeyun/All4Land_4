@@ -32,7 +32,7 @@ public record AgentChatProperties(
         @DefaultValue("100") int requestsPerDay,
         @DefaultValue("Asia/Seoul") ZoneId dailyLimitZone,
         @DefaultValue("10") int historyMessages,
-        @DefaultValue("120s") Duration streamTimeout,
+        @DefaultValue("300s") Duration streamTimeout,
         @DefaultValue("") String internalToken) {
 
     /** AI 서버 ChatRequest.history 한도 (ai-server/geoagent/schemas.py와 맞춘다). */
@@ -56,11 +56,11 @@ public record AgentChatProperties(
         internalToken = internalToken == null ? "" : internalToken.strip();
     }
 
-    /** 테스트·기존 코드용: 5일 차 설정 + 7일 차 기본값(전체 시간 120초, 내부 토큰 없음). */
+    /** 테스트·기존 코드용: 5일 차 설정 + 7일 차 기본값(전체 시간 300초, 내부 토큰 없음). */
     public AgentChatProperties(URI aiServerUrl, Duration connectTimeout, Duration responseTimeout, int requestsPerMinute,
                                int requestsPerDay, ZoneId dailyLimitZone, int historyMessages) {
         this(aiServerUrl, connectTimeout, responseTimeout, requestsPerMinute, requestsPerDay, dailyLimitZone, historyMessages,
-                Duration.ofSeconds(120), "");
+                Duration.ofSeconds(300), "");
     }
 
     /** 테스트·기존 코드용: 4일 차 설정 + 5일 차·7일 차 기본값. */

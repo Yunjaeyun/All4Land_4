@@ -45,7 +45,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *
  * 스트림은 요청 스레드에서 동기로 복사한다. 비동기(StreamingResponseBody)로 하면 서블릿 비동기 제한 시간(기본 30초)에
  * 도구를 여러 번 부르는 긴 답변이 끊길 수 있어서다. 대신 질문 하나가 끝날 때까지 요청 스레드 하나를 쓴다.
- * 7일 차: 그 스레드가 무한정 묶이지 않게 스트림 전체 시간(geoagent.chat.stream-timeout, 기본 120초)을 감시한다.
+ * 7일 차: 그 스레드가 무한정 묶이지 않게 스트림 전체 시간(geoagent.chat.stream-timeout, 기본 300초)을 감시한다.
  * 시간이 지나면 감시 스레드가 AI 서버 응답 본문을 닫고(막혀 있던 read가 풀린다) error 이벤트로 끝내며 실패로 저장한다.
  */
 @RestController
