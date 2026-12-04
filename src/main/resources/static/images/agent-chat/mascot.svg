@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="핀이">
+  <!-- SafeStay London의 AI 분석 캐릭터 "핀이" (9일 차, 직접 그림).
+       지도 핀 모양 몸 + 런던 신사 모자(중절모) + 가슴의 체크(안전 확인). 진한 테두리와 밝은 얼굴이라
+       밝은 바탕·어두운 바탕 모두에서 보인다. -->
+  <ellipse cx="32" cy="60.5" rx="11" ry="2.2" fill="#000" opacity="0.12"/>
+  <path d="M32 7C19.3 7 10.5 16.2 10.5 28c0 13.2 13.4 21.8 19.4 28.6a2.8 2.8 0 0 0 4.2 0C40.1 49.8 53.5 41.2 53.5 28 53.5 16.2 44.7 7 32 7Z"
+        fill="#3d6b4f" stroke="#1d3527" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M17 22c2.5-6.5 8-10.5 15-10.5" fill="none" stroke="#8fb79c" stroke-width="2" stroke-linecap="round" opacity="0.7"/>
+  <circle cx="32" cy="28.5" r="13.5" fill="#fffaf0" stroke="#1d3527" stroke-width="1.6"/>
+  <circle cx="27" cy="27.5" r="2.1" fill="#2b2a27"/>
+  <circle cx="37" cy="27.5" r="2.1" fill="#2b2a27"/>
+  <circle cx="27.7" cy="26.8" r="0.7" fill="#fff"/>
+  <circle cx="37.7" cy="26.8" r="0.7" fill="#fff"/>
+  <ellipse cx="23.2" cy="32.3" rx="2.4" ry="1.5" fill="#f2a7a0" opacity="0.85"/>
+  <ellipse cx="40.8" cy="32.3" rx="2.4" ry="1.5" fill="#f2a7a0" opacity="0.85"/>
+  <path d="M29 32.4q3 2.8 6 0" fill="none" stroke="#2b2a27" stroke-width="1.8" stroke-linecap="round"/>
+  <path d="M28.3 46.2l2.6 2.6 5-5.2" fill="none" stroke="#fffaf0" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M24.2 9.8C24.2 0.8 39.8 0.8 39.8 9.8Z" fill="#2b2a27" stroke="#e9e4d8" stroke-width="0.9"/>
+  <ellipse cx="32" cy="10" rx="12.5" ry="2.6" fill="#2b2a27" stroke="#e9e4d8" stroke-width="0.9"/>
+  <rect x="24.4" y="6.6" width="15.2" height="2.2" rx="1" fill="#c8553d"/>
+</svg>

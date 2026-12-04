@@ -94,3 +94,40 @@ aside.agent-chat-panel { width: min(380px, calc(100vw - 32px)); }
 .agent-conversation-open:focus-visible, .agent-conversation-delete:focus-visible { outline: 2px solid var(--sage); outline-offset: 1px; }
 .agent-conversation-open:disabled, .agent-conversation-delete:disabled { cursor: not-allowed; opacity: 0.5; }
 .agent-chat-history-status { margin: 0; padding: 0 12px 8px; color: var(--ink-3); font-size: 12px; }
+
+/* 9일 차: 캐릭터 "핀이"(images/agent-chat/mascot.svg) — 패널 머리, 답변 옆 아바타, 로딩 중(생각 중), 오류 표정.
+   SVG가 진한 테두리 + 밝은 얼굴이라 밝은·어두운 바탕 모두에서 보인다 */
+.agent-chat-title { display: flex; align-items: center; gap: 8px; }
+.agent-chat-title .agent-mascot { flex: none; width: 32px; height: 32px; }
+
+/* 답변 말풍선 왼쪽 아바타. 로딩 중(pending)에는 로딩 표시 안의 큰 캐릭터가 대신한다 */
+.agent-answer { position: relative; margin-left: 34px; }
+.agent-answer:not(.pending)::before { content: ""; position: absolute; top: 0; left: -34px; width: 28px; height: 28px; background: url("/images/agent-chat/mascot.svg") center / contain no-repeat; }
+.agent-answer.error::before { background-image: url("/images/agent-chat/mascot-error.svg"); }
+
+/* 로딩 표시: 캐릭터 + 단계 + 예상 남은 시간. 답변 칸 안에 있어서 첫 글자가 오면 글로 바뀌며 사라진다 */
+.agent-answer.pending { margin-left: 0; }
+.agent-progress { display: grid; grid-template-columns: 44px 1fr; grid-template-rows: auto auto; column-gap: 10px; align-items: center; white-space: normal; }
+.agent-progress .agent-mascot { grid-row: 1 / span 2; width: 44px; height: 44px; }
+.agent-thinking-dots { position: absolute; top: 6px; left: 46px; display: inline-flex; gap: 3px; }
+.agent-thinking-dots i { width: 4px; height: 4px; border-radius: 50%; background: var(--sage); opacity: 0.35; }
+.agent-progress-body { display: grid; gap: 4px; min-width: 0; padding-top: 6px; }
+.agent-progress-stages { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 11px; }
+/* 답변 칸 안이라 .agent-answer ol·li(마크다운 목록)의 들여쓰기·줄 간격이 먼저 걸린다 → 같은 구체성으로 되돌린다 */
+.agent-answer .agent-progress-stages { padding: 0; }
+.agent-answer .agent-progress-stages li { margin: 0; padding: 2px 8px; border-radius: 999px; background: var(--field); color: var(--ink-3); white-space: nowrap; }
+.agent-progress-stages li.done { color: var(--sage-deep, var(--sage)); }
+.agent-progress-stages li.done::before { content: "✓ "; }
+.agent-progress-stages li.current { background: var(--sage-soft); color: var(--ink); font-weight: 700; }
+.agent-progress-time { margin: 0; color: var(--ink-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+
+@keyframes agent-mascot-bob { 0%, 100% { transform: translateY(0) rotate(0); } 25% { transform: translateY(-3px) rotate(-4deg); } 75% { transform: translateY(-1px) rotate(4deg); } }
+@keyframes agent-dot { 0%, 80%, 100% { opacity: 0.25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
+.agent-mascot.thinking { animation: agent-mascot-bob 1.6s ease-in-out infinite; transform-origin: 50% 90%; }
+.agent-thinking-dots i { animation: agent-dot 1.2s ease-in-out infinite; }
+.agent-thinking-dots i:nth-child(2) { animation-delay: 0.15s; }
+.agent-thinking-dots i:nth-child(3) { animation-delay: 0.3s; }
+@media (prefers-reduced-motion: reduce) {
+    .agent-mascot.thinking, .agent-thinking-dots i { animation: none; }
+    .agent-thinking-dots i { opacity: 0.6; }
+}

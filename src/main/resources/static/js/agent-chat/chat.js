@@ -5,7 +5,8 @@
  * 새로고침하면 마지막 대화(sessionStorage의 대화 ID)를 다시 불러온다 (js/agent-chat/history.js).
  * 6일 차: 기본 에이전트가 오케스트레이터다. agent_start/agent_end로 "치안 에이전트 · 맡은 일" 위임 줄을 만들고,
  * agent 필드가 붙은 tool_start/tool_end는 그 위임 줄 아래에 "치안 에이전트: 자치구 비교 중"으로 보여준다.
- * 7일 차: 답변을 안전한 마크다운(목록·표·굵게·코드, js/agent-chat/markdown.js)으로 그리고, "내 대화" 목록에 에이전트 이름을 보여준다. */
+ * 7일 차: 답변을 안전한 마크다운(목록·표·굵게·코드, js/agent-chat/markdown.js)으로 그리고, "내 대화" 목록에 에이전트 이름을 보여준다.
+ * 9일 차: 첫 글자가 오기 전까지 답변 칸에 로딩 표시(캐릭터 "핀이" + 단계 + 예상 남은 시간, js/agent-chat/progress.js)를 둔다. */
 (() => {
     const ENDPOINT = "/api/agent/chat/stream";
     const SESSION_KEY = "geoagent.sessionId";
@@ -415,6 +416,10 @@
         refreshConversations();
     }
 
+    function localStore() {
+        try { return window.localStorage; } catch (ignored) { return null; }
+    }
+
     async function ask(question) {
         const message = question.trim();
         if (!message || controller || !loggedIn) return;
@@ -422,17 +427,47 @@
         setBusy(true);
         const view = createTurn(message);
         controller = new AbortController();
+        // 9일 차: 로딩 표시. 첫 글자(token)가 오면 걸린 시간을 기록하고 사라진다
+        const Progress = window.AgentChatProgress;
+        const storage = localStore();
+        const delegation = { started: 0, running: 0, kind: null };
+        let progress = null;
+        const startProgress = () => {
+            if (!Progress || progress) return;
+            view.answerEl.className = "agent-answer pending";
+            progress = Progress.mount(view.answerEl, { storage });
+            progress.update(delegation);
+        };
+        const endProgress = (recordIt) => {
+            if (!progress) return;
+            progress.stop();
+            if (recordIt) Progress.record(storage, delegation.kind || "fast", progress.elapsed());
+            progress = null;
+        };
+        /** 로딩 표시가 있으면 단계만 바꾸고, 없으면(스크립트를 못 불러옴) 예전처럼 안내 문구를 쓴다. */
+        const showPending = (text) => {
+            if (Progress) {
+                startProgress();
+                progress.update(delegation);
+                return;
+            }
+            view.answerEl.className = "agent-answer pending";
+            view.answerEl.textContent = text;
+        };
+        startProgress();
         const handlers = {
             session(data) {
                 sessionId = data.session_id;
                 writeSession(sessionId);
-                view.answerEl.textContent = "분석을 시작했어요…";
+                if (!Progress) view.answerEl.textContent = "분석을 시작했어요…";
             },
             agent_start(data) {
                 // 오케스트레이터가 전문 에이전트에게 일을 맡겼다 (6일 차). 앞서 섞인 토큰은 지운다
                 view.tokens = "";
-                view.answerEl.className = "agent-answer pending";
-                view.answerEl.textContent = "전문 에이전트가 분석하는 중…";
+                delegation.started += 1;
+                delegation.running += 1;
+                if (!delegation.kind && Progress) delegation.kind = Progress.kindOfAgentStart(data.id);
+                showPending("전문 에이전트가 분석하는 중…");
                 if (data.agent && data.display_name) view.names[data.agent] = data.display_name;
                 const entry = agentStepFor(view, data.id);
                 Object.assign(entry.data, { agent: data.agent, task: data.task });
@@ -440,6 +475,8 @@
                 if (data.task) entry.text.title = String(data.task);
             },
             agent_end(data) {
+                delegation.running = Math.max(0, delegation.running - 1);
+                if (progress) progress.update(delegation);
                 const entry = agentStepFor(view, data.id);
                 Object.assign(entry.data, { ok: data.ok, summary: data.summary, error: data.error });
                 setState(entry.item, data.ok ? "ok" : "fail");
@@ -450,8 +487,8 @@
             tool_start(data) {
                 // 도구를 부르기 전에 모델이 쓴 문장이 토큰으로 섞였으면 지운다 (명세 4장)
                 view.tokens = "";
-                view.answerEl.className = "agent-answer pending";
-                view.answerEl.textContent = "데이터를 찾는 중…";
+                if (!data.agent && !delegation.started) delegation.started = delegation.running = 1; // 단일 에이전트(geo-agent)
+                showPending("데이터를 찾는 중…");
                 const entry = stepFor(view, data);
                 Object.assign(entry.data, { name: data.name, args: data.args, label: data.label });
                 setState(entry.item, "running");
@@ -465,11 +502,13 @@
                 if (data.summary) entry.text.textContent = stepText(data.summary, data.agent, view.names);
             },
             token(data) {
+                endProgress(true);
                 view.tokens += data.text || "";
                 view.answerEl.className = "agent-answer";
                 view.answerEl.textContent = view.tokens;
             },
             done(data) {
+                endProgress(true); // 토큰 없이 done만 온 경우(짧은 답)도 기록
                 view.answerEl.className = "agent-answer";
                 renderAnswer(view.answerEl, data.answer || view.tokens || "답변이 비어 있어요.");
                 if (data.session_id) {
@@ -481,6 +520,7 @@
                 highlight(data.lsoa_codes || [], data.boroughs || [], true);
             },
             error(data) {
+                endProgress(false);
                 view.answerEl.className = "agent-answer error";
                 view.answerEl.textContent = data.message || "답변을 만들지 못했어요. 잠시 후 다시 시도해 주세요.";
                 [...view.steps.values(), ...view.agents.values()].forEach((entry) => {
@@ -496,6 +536,12 @@
                 signal: controller.signal
             }, handlers);
         } finally {
+            endProgress(false);
+            if (view.answerEl.classList.contains("pending") && !view.tokens) {
+                // 멈추기(abort) 등으로 답 없이 끝났다: 로딩 표시를 남겨 두지 않는다
+                view.answerEl.className = "agent-answer error";
+                view.answerEl.textContent = "답변을 멈췄어요.";
+            }
             controller = null;
             setBusy(false);
             refreshConversations();

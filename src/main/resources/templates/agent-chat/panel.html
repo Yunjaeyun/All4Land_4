@@ -3,7 +3,7 @@
 <body>
 <aside id="agent-chat-panel" class="map-panel agent-chat-panel" th:fragment="panel" aria-label="AI 분석" hidden
        th:attr="data-logged-in=${loginId != null}">
-    <h1>AI 분석</h1>
+    <h1 class="agent-chat-title"><img class="agent-mascot" th:src="@{/images/agent-chat/mascot.svg}" alt="" width="32" height="32">AI 분석</h1>
     <p class="description">동네·숙소 조건을 말로 물어보세요. AI가 치안·녹지·인구·숙소 데이터를 직접 찾아보고 답하고, 찾은 곳을 지도에 보라색으로 보여줘요.</p>
 
     <p id="agent-chat-login" class="agent-chat-notice" hidden>

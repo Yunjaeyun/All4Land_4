@@ -53,11 +53,14 @@ class MapPageIntegrationTests {
                 "/css/navigation.css", "/css/custom-layer/panel.css",
                 "/js/restaurant/restaurant.js", "/css/restaurant/panel.css",
                 "/js/accommodation/accommodation.js", "/css/accommodation/panel.css",
-                "/js/agent-chat/stream.js", "/js/agent-chat/highlight.js", "/js/agent-chat/chat.js", "/js/agent-chat/history.js", "/js/agent-chat/markdown.js", "/css/agent-chat/panel.css",
+                "/js/agent-chat/stream.js", "/js/agent-chat/highlight.js", "/js/agent-chat/chat.js", "/js/agent-chat/history.js", "/js/agent-chat/markdown.js", "/js/agent-chat/progress.js", "/css/agent-chat/panel.css",
+                "/images/agent-chat/mascot.svg",
                 "/js/mobile.js", "/css/mobile.css" }) {
             assertTrue(html.contains(resource));
             assertEquals(200, get(resource).statusCode(), resource);
         }
+        // 9일 차: 오류 표정은 CSS(panel.css)에서만 부른다. 로그인 없이도 받을 수 있어야 한다(/images/** 공개)
+        assertEquals(200, get("/images/agent-chat/mascot-error.svg").statusCode());
     }
 
     @Test

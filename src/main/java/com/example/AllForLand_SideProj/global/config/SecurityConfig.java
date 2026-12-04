@@ -20,7 +20,7 @@ public class SecurityConfig {
         http
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/", "/login", "/signup", "/entry.html", "/map", "/custom-layers", "/error",
-                                "/css/**", "/js/**", "/data/**", "/favicon.ico").permitAll()
+                                "/css/**", "/js/**", "/data/**", "/images/**", "/favicon.ico").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/custom-layers/ranking").permitAll()
                         // GeoAgent 공간 API: 지금은 읽기 전용 공개 데이터라 GET만 허용하고 나머지 메서드는 막는다.
                         // 7일 차 결정: 여기에는 내부 토큰을 걸지 않는다. 지도 화면이 이미 공개하는 지표·숙소 데이터의 읽기 전용 조회라
