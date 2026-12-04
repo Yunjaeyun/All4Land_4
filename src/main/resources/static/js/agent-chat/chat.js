@@ -37,6 +37,17 @@
         return who ? `${who}: ${text}` : text;
     }
 
+    /**
+     * (8일 차) 위임 줄에 보일 맡긴 일. 오케스트레이터는 전문 에이전트가 이전 대화를 못 보므로 task에 맥락을 길게 쓴다
+     * (실제 질문에서 200자 넘게 옴). 진행 줄이 패널을 가득 채우지 않게 한 줄 요약만 보이고, 전체는 title(마우스 오버)로 둔다.
+     */
+    const TASK_PREVIEW = 60;
+    function taskPreview(task) {
+        const flat = String(task || "").replace(/\s+/g, " ").trim();
+        if (!flat) return "작업 중";
+        return flat.length > TASK_PREVIEW ? `${flat.slice(0, TASK_PREVIEW - 1).trimEnd()}…` : flat;
+    }
+
     /** 도구 인자를 "sort=crimeRate · limit=3"처럼 짧게 보여준다. */
     function formatArgs(args) {
         if (!args || typeof args !== "object") return "";
@@ -100,7 +111,7 @@
         return agentName(agent);
     }
 
-    const api = { formatArgs, buildEvidence, agentName, stepText, conversationAgentLabel, TOOL_INFO, AGENT_NAMES };
+    const api = { formatArgs, buildEvidence, agentName, stepText, taskPreview, conversationAgentLabel, TOOL_INFO, AGENT_NAMES };
     if (typeof window !== "undefined") window.AgentChatView = api;
     if (typeof module !== "undefined" && module.exports) module.exports = api;
 
@@ -425,7 +436,8 @@
                 if (data.agent && data.display_name) view.names[data.agent] = data.display_name;
                 const entry = agentStepFor(view, data.id);
                 Object.assign(entry.data, { agent: data.agent, task: data.task });
-                entry.text.textContent = `${agentName(data.agent, view.names)} · ${data.task || "작업 중"}`;
+                entry.text.textContent = `${agentName(data.agent, view.names)} · ${taskPreview(data.task)}`;
+                if (data.task) entry.text.title = String(data.task);
             },
             agent_end(data) {
                 const entry = agentStepFor(view, data.id);

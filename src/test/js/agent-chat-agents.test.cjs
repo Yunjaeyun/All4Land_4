@@ -113,6 +113,18 @@ test('agentName and stepText prefix the specialist name, and leave single-agent 
     assert.equal(agentName(undefined), '');
 });
 
+test('taskPreview keeps the delegation row to one short line (8일 차: 실제 task는 200자 넘게 옴)', () => {
+    const { taskPreview } = require(jsPath('chat.js'));
+    assert.equal(taskPreview('Camden 치안'), 'Camden 치안');
+    assert.equal(taskPreview(''), '작업 중');
+    assert.equal(taskPreview(undefined), '작업 중');
+    const long = '런던 전체에서 치안(기록된 사건 기준)이\n 비교적 좋은 자치구 상위 3곳을 선정하고, 각 자치구별로 다음 정보를 표 형태로 정리해서 알려줘: 자치구 이름, 치안 순위';
+    const preview = taskPreview(long);
+    assert.ok(preview.length <= 60, preview);
+    assert.ok(preview.endsWith('…'));
+    assert.ok(!preview.includes('\n'));
+});
+
 test('buildEvidence marks which agent ran each tool, also from stored tool_calls', () => {
     const live = buildEvidence([{ id: 't1', name: 'summarize_boroughs', args: {}, ok: true, summary: '자치구 3곳 비교', agent: 'safety-agent' }], []);
     assert.equal(live[0].title, '치안 에이전트: 자치구 비교');
