@@ -1,5 +1,7 @@
 package com.example.AllForLand_SideProj.domain.agent.chat;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Configuration;
 import tools.jackson.databind.ObjectMapper;
@@ -22,6 +24,10 @@ import java.util.Map;
 @EnableConfigurationProperties(AgentChatProperties.class)
 public class AgentChatClient {
 
+    /** 7일 차: Spring → AI 서버 내부 토큰 헤더. ai-server/geoagent/api.py의 INTERNAL_TOKEN_HEADER와 같다. */
+    public static final String INTERNAL_TOKEN_HEADER = "X-Internal-Token";
+    private static final Logger log = LoggerFactory.getLogger(AgentChatClient.class);
+
     private final AgentChatProperties properties;
     private final ObjectMapper objectMapper;
     private final HttpClient httpClient;
@@ -33,6 +39,10 @@ public class AgentChatClient {
                 .connectTimeout(properties.connectTimeout())
                 .version(HttpClient.Version.HTTP_1_1)
                 .build();
+        if (!properties.hasInternalToken()) {
+            log.warn("GEOAGENT_INTERNAL_TOKEN이 비어 있어 AI 서버에 내부 토큰을 보내지 않습니다. 로컬 개발용 설정입니다. "
+                    + "운영에서는 AI 서버와 같은 값을 넣으세요.");
+        }
     }
 
     /**
@@ -60,12 +70,14 @@ public class AgentChatClient {
         if (history != null && !history.isEmpty()) {
             body.put("history", history);
         }
-        HttpRequest request = HttpRequest.newBuilder(properties.streamUri())
+        HttpRequest.Builder request = HttpRequest.newBuilder(properties.streamUri())
                 .timeout(properties.responseTimeout())
                 .header("Content-Type", "application/json")
                 .header("Accept", "text/event-stream")
-                .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(body)))
-                .build();
-        return httpClient.send(request, HttpResponse.BodyHandlers.ofInputStream());
+                .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(body)));
+        if (properties.hasInternalToken()) {
+            request.header(INTERNAL_TOKEN_HEADER, properties.internalToken());
+        }
+        return httpClient.send(request.build(), HttpResponse.BodyHandlers.ofInputStream());
     }
 }

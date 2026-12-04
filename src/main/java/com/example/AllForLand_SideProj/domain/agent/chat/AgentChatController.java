@@ -25,6 +25,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * 브라우저 → Spring → AI 서버 채팅 중계 (명세: docs/geoagent/agent-stream-api.md).
@@ -40,6 +45,8 @@ import java.util.UUID;
  *
  * 스트림은 요청 스레드에서 동기로 복사한다. 비동기(StreamingResponseBody)로 하면 서블릿 비동기 제한 시간(기본 30초)에
  * 도구를 여러 번 부르는 긴 답변이 끊길 수 있어서다. 대신 질문 하나가 끝날 때까지 요청 스레드 하나를 쓴다.
+ * 7일 차: 그 스레드가 무한정 묶이지 않게 스트림 전체 시간(geoagent.chat.stream-timeout, 기본 120초)을 감시한다.
+ * 시간이 지나면 감시 스레드가 AI 서버 응답 본문을 닫고(막혀 있던 read가 풀린다) error 이벤트로 끝내며 실패로 저장한다.
  */
 @RestController
 @RequestMapping("/api/agent/chat")
@@ -47,6 +54,14 @@ public class AgentChatController {
 
     static final String UPSTREAM_BROKEN = "AI 분석 서버와의 연결이 끊겼습니다. 다시 시도해 주세요.";
     static final String CLIENT_GONE = "답변을 받는 도중 화면 연결이 끊겨 답변이 저장되지 않았습니다.";
+    static final String STREAM_TIMEOUT = "답변이 너무 오래 걸려 중단했습니다. 질문을 나누어 다시 시도해 주세요.";
+    static final String UPSTREAM_REJECTED = "AI 분석 서버 설정 오류입니다. 관리자에게 알려 주세요.";
+    /** 모든 질문이 같이 쓰는 감시 스레드 하나. 할 일은 "제한 시간이 되면 본문 닫기"뿐이라 하나로 충분하다. */
+    private static final ScheduledExecutorService WATCHDOG = Executors.newSingleThreadScheduledExecutor(runnable -> {
+        Thread thread = new Thread(runnable, "geoagent-stream-watchdog");
+        thread.setDaemon(true);
+        return thread;
+    });
     private static final int MAX_ERROR_BODY_BYTES = 64 * 1024;
     private static final Logger log = LoggerFactory.getLogger(AgentChatController.class);
 
@@ -141,6 +156,12 @@ public class AgentChatController {
     /** 스트림 시작 전 오류: 상태 코드와 JSON 본문({"detail": …})을 그대로 돌려준다. */
     private void relayError(HttpServletResponse response, HttpResponse<InputStream> upstream, InputStream body) throws IOException {
         int status = upstream.statusCode();
+        if (status == 401 || status == 403) {
+            // 7일 차: AI 서버가 내부 토큰을 거부했다. 브라우저에 401을 그대로 넘기면 화면은 "로그인 필요"로 오해한다.
+            log.error("AI 서버가 요청을 거부했습니다 (HTTP {}). GEOAGENT_INTERNAL_TOKEN이 Spring과 AI 서버에 같은 값인지 확인하세요.", status);
+            writeJson(response, 502, UPSTREAM_REJECTED);
+            return;
+        }
         byte[] bytes = body.readNBytes(MAX_ERROR_BODY_BYTES);
         String contentType = upstream.headers().firstValue("content-type").orElse("");
         if (bytes.length == 0 || !contentType.startsWith(MediaType.APPLICATION_JSON_VALUE)) {
@@ -172,21 +193,38 @@ public class AgentChatController {
             turn.fail(CLIENT_GONE);
             return;
         }
+        // 7일 차: 전체 시간 감시. 시간이 되면 본문을 닫아 아래 read()를 깨운다 (예외 또는 -1).
+        AtomicBoolean timedOut = new AtomicBoolean();
+        ScheduledFuture<?> deadline = WATCHDOG.schedule(() -> {
+            timedOut.set(true);
+            closeQuietly(body);
+        }, properties.streamTimeout().toMillis(), TimeUnit.MILLISECONDS);
+        try {
+            copy(body, out, tap, turn, timedOut);
+        } finally {
+            deadline.cancel(false);
+        }
+    }
+
+    private void copy(InputStream body, OutputStream out, SseEventTap tap, AgentChatTurn turn, AtomicBoolean timedOut) {
         byte[] buffer = new byte[8192];
         while (true) {
             int read;
             try {
                 read = body.read(buffer);
             } catch (IOException e) {
+                if (timedOut.get()) {
+                    break; // 아래에서 시간 초과로 끝낸다
+                }
                 // AI 서버가 도중에 끊겼다. 브라우저가 아직 있으면 error 이벤트로 끝을 알린다.
                 log.info("채팅 스트림 중단 (AI 서버): {}", e.toString());
                 if (!turn.finished()) {
                     turn.fail(UPSTREAM_BROKEN);
-                    writeStreamError(out);
+                    writeStreamError(out, UPSTREAM_BROKEN);
                 }
                 return;
             }
-            if (read == -1) {
+            if (read == -1 || timedOut.get()) {
                 break;
             }
             tap.feed(buffer, 0, read);
@@ -200,19 +238,35 @@ public class AgentChatController {
                 return;
             }
         }
-        if (!turn.finished()) {
-            // done/error 없이 끝났다: 화면(stream.js)은 "연결이 끊겼어요"를 띄운다. 기록에도 실패로 남긴다.
-            turn.fail(UPSTREAM_BROKEN);
+        if (turn.finished()) {
+            return;
+        }
+        if (timedOut.get()) {
+            log.warn("채팅 스트림 시간 초과 ({}초)", properties.streamTimeout().toSeconds());
+            turn.fail(STREAM_TIMEOUT);
+            writeStreamError(out, STREAM_TIMEOUT);
+            return;
+        }
+        // done/error 없이 끝났다: 화면(stream.js)은 "연결이 끊겼어요"를 띄운다. 기록에도 실패로 남긴다.
+        turn.fail(UPSTREAM_BROKEN);
+    }
+
+    private static void closeQuietly(InputStream body) {
+        try {
+            body.close();
+        } catch (IOException | RuntimeException ignored) {
+            // 이미 닫혔다
         }
     }
 
-    private void writeStreamError(OutputStream out) {
+    /** 앞의 빈 줄 두 개는 반쯤 받은 이벤트가 있어도 그것을 끝내고 error를 독립된 이벤트로 만들기 위해서다. */
+    private void writeStreamError(OutputStream out, String message) {
         if (out == null) {
             return;
         }
         try {
             String frame = "\n\nevent: error\ndata: "
-                    + objectMapper.writeValueAsString(Map.of("message", UPSTREAM_BROKEN))
+                    + objectMapper.writeValueAsString(Map.of("message", message))
                     + "\n\n";
             out.write(frame.getBytes(StandardCharsets.UTF_8));
             out.flush();

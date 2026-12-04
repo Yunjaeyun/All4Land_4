@@ -88,4 +88,23 @@ class AgentChatControllerTests {
         assertThrows(IllegalArgumentException.class, () -> new AgentChatProperties(uri, s, s, 1, 1, zone, 41));
         assertEquals(100, new AgentChatProperties(uri, s, s, 1).requestsPerDay());
     }
+
+    @Test
+    void propertiesValidateStreamTimeoutAndHideTheInternalToken() {
+        URI uri = URI.create("http://ai:8000");
+        Duration s = Duration.ofSeconds(1);
+        ZoneId zone = ZoneId.of("Asia/Seoul");
+        assertThrows(IllegalArgumentException.class, () -> new AgentChatProperties(uri, s, s, 1, 1, zone, 10, Duration.ZERO, ""));
+        assertThrows(IllegalArgumentException.class, () -> new AgentChatProperties(uri, s, s, 1, 1, zone, 10, Duration.ofSeconds(-1), ""));
+        var defaults = new AgentChatProperties(uri, s, s, 1);
+        assertEquals(Duration.ofSeconds(120), defaults.streamTimeout());
+        assertFalse(defaults.hasInternalToken());
+
+        var withToken = new AgentChatProperties(uri, s, s, 1, 1, zone, 10, Duration.ofSeconds(60), "  secret-value  ");
+        assertEquals("secret-value", withToken.internalToken(), "앞뒤 공백은 지운다");
+        assertTrue(withToken.hasInternalToken());
+        assertFalse(withToken.toString().contains("secret-value"), "toString(로그)에 토큰이 찍히지 않는다: " + withToken);
+        assertFalse(new AgentChatProperties(uri, s, s, 1, 1, zone, 10, Duration.ofSeconds(60), "   ").hasInternalToken(),
+                "공백만 있으면 토큰 없음");
+    }
 }

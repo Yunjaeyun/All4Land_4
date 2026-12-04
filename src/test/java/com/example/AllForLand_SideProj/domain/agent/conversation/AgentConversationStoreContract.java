@@ -72,5 +72,14 @@ final class AgentConversationStoreContract {
         assertTrue(store.messages("alice", "a1").isEmpty());
         assertEquals(List.of("a2"), store.list("alice", 0, 10).conversations().stream().map(Conversation::id).toList());
         assertEquals(2, store.countQuestionsSince("alice", t0), "지워도 하루 질문 수는 줄지 않는다");
+
+        // 7일 차: 숨긴 지 오래된 대화만 실제로 지운다 (a1은 t0+50에 숨김)
+        assertEquals(0, store.purgeDeletedBefore(t0.plusSeconds(50)), "기준 시각과 같으면 아직 지우지 않는다");
+        assertEquals(1, store.purgeDeletedBefore(t0.plusSeconds(51)));
+        assertEquals(0, store.purgeDeletedBefore(t0.plusSeconds(51)), "이미 지웠다");
+        assertTrue(store.recentMessages("a1", 10).isEmpty(), "메시지도 함께 지워진다");
+        assertTrue(store.find("alice", "a2").isPresent(), "숨기지 않은 대화는 그대로");
+        assertTrue(store.find("bob", "b1").isPresent(), "다른 사용자의 대화는 그대로");
+        assertEquals(0, store.purgeDeletedBefore(t0.plusSeconds(100_000)), "숨기지 않은 대화는 오래돼도 지우지 않는다");
     }
 }

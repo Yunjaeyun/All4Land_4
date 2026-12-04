@@ -32,3 +32,12 @@ geoagent:
     requests-per-day: ${GEOAGENT_CHAT_REQUESTS_PER_DAY:100}         # 사용자당 하루 질문 수 (저장된 질문으로 셈)
     daily-limit-zone: Asia/Seoul                                    # 하루 한도의 자정 기준
     history-messages: 10                                            # 이어 묻을 때 AI 서버로 보낼 최근 메시지 수 (0~40)
+    # 7일 차: 스트림 전체 제한 시간과 Spring ↔ AI 서버 내부 토큰
+    stream-timeout: ${GEOAGENT_CHAT_STREAM_TIMEOUT:120s}            # 스트림이 열린 뒤 done/error까지 기다리는 최대 시간
+    internal-token: ${GEOAGENT_INTERNAL_TOKEN:}                     # AI 서버의 GEOAGENT_INTERNAL_TOKEN과 같은 값. 비우면 보내지 않음(로컬)
+  # 7일 차: 숨긴(삭제한) 대화를 일정 기간 뒤 실제로 지운다 (AgentConversationPurger)
+  conversations:
+    purge-enabled: true
+    purge-after: 30d                                                # 숨긴 뒤 이 기간이 지나면 삭제 (최소 2d)
+    purge-cron: "0 30 4 * * *"                                      # 매일 04:30
+    purge-zone: Asia/Seoul

@@ -40,6 +40,8 @@ import static org.junit.jupiter.api.Assertions.*;
  * 가짜 AI 서버는 JDK HttpServer로 띄우고, 명세(docs/geoagent/agent-stream-api.md)와 같은 SSE를 보낸다.
  * DB가 필요 없도록 map-only 프로필(대화 기록은 MemoryAgentConversationStore) + 테스트 전용 로그인 사용자를 쓴다.
  * 호출 제한이 사용자 기준(5일 차)이라 테스트마다 다른 사용자로 로그인한다 (ChatTestUsers).
+ * 7일 차: 가짜 AI 서버도 실제처럼 내부 토큰(X-Internal-Token)을 검사한다 — 모든 테스트가 Spring이 토큰을 보내는지 함께 확인한다.
+ * 스트림 전체 제한 시간은 테스트용으로 2초.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Import(AgentChatRelayIntegrationTests.ChatTestUsers.class)
@@ -50,15 +52,20 @@ class AgentChatRelayIntegrationTests {
     private static final String CONVERSATIONS = "/api/agent/conversations";
     private static final int LIMIT = 6;
     private static final Pattern SESSION_ID = Pattern.compile("\"session_id\"\\s*:\\s*\"([^\"]+)\"");
+    private static final String TOKEN = "relay-test-token";
+    private static final int STREAM_TIMEOUT_SECONDS = 2;
 
     private static final HttpServer AI = startFakeAiServer();
     private static final LinkedBlockingQueue<String> RECEIVED = new LinkedBlockingQueue<>();
     private static volatile CountDownLatch release = new CountDownLatch(0);
+    private static volatile CountDownLatch stall = new CountDownLatch(0);
 
     @DynamicPropertySource
     static void aiServer(DynamicPropertyRegistry registry) {
         registry.add("geoagent.chat.ai-server-url", () -> "http://localhost:" + AI.getAddress().getPort() + "/");
         registry.add("geoagent.chat.requests-per-minute", () -> LIMIT);
+        registry.add("geoagent.chat.internal-token", () -> TOKEN);
+        registry.add("geoagent.chat.stream-timeout", () -> STREAM_TIMEOUT_SECONDS + "s");
     }
 
     @AfterAll
@@ -73,6 +80,7 @@ class AgentChatRelayIntegrationTests {
     void reset() {
         RECEIVED.clear();
         release = new CountDownLatch(0);
+        stall = new CountDownLatch(0);
     }
 
     private BrowserSession anonymous() {
@@ -348,6 +356,80 @@ class AgentChatRelayIntegrationTests {
         }
     }
 
+    // ---- 7일 차 ----
+
+    @Test
+    void multiAgentEventsAreRelayedUnchangedAndToolCallAgentsAreStored() throws Exception {
+        try (var user = loggedIn()) {
+            var response = user.sendJson("POST", PATH, "{\"message\":\"multi-agent\"}");
+            assertEquals(200, response.statusCode());
+            String sessionId = sessionIdOf(RECEIVED.poll(5, TimeUnit.SECONDS));
+            assertEquals(multiAgentStream(sessionId), response.body(), "agent_start/agent_end·agent 필드도 한 글자도 바꾸지 않는다");
+
+            String list = user.get(CONVERSATIONS).body();
+            assertTrue(list.contains("\"agent\":\"orchestrator\""), "대화의 에이전트는 session 이벤트의 값: " + list);
+
+            String detail = user.get(CONVERSATIONS + "/" + sessionId).body();
+            assertTrue(detail.contains("\"tool_calls\":[{\"name\":\"summarize_boroughs\",\"args\":{\"borough\":\"Camden\"},\"agent\":\"safety-agent\"},"
+                    + "{\"name\":\"search_accommodations\",\"args\":{\"limit\":3},\"agent\":\"accommodation-agent\"}]"),
+                    "tool_calls의 agent까지 호출 순서대로 저장: " + detail);
+            assertTrue(detail.contains("\"content\":\"Camden 숙소 3곳\""), detail);
+            assertTrue(detail.contains("\"boroughs\":[\"Camden\"]"), detail);
+        }
+    }
+
+    @Test
+    void aiServerTokenRejectionIsNotShownAsALoginError() throws Exception {
+        try (var user = loggedIn()) {
+            var response = user.sendJson("POST", PATH, "{\"message\":\"auth-reject\"}");
+            assertEquals(502, response.statusCode(), "AI 서버의 401을 브라우저 401(로그인 필요)로 넘기지 않는다");
+            assertTrue(response.body().contains("AI 분석 서버 설정 오류"), response.body());
+            assertFalse(response.body().contains(TOKEN), response.body());
+            assertTrue(RECEIVED.poll(5, TimeUnit.SECONDS).contains("auth-reject"));
+            assertTrue(user.get(CONVERSATIONS).body().contains("\"conversations\":[]"), "스트림 전 실패는 기록하지 않는다");
+        }
+    }
+
+    @Test
+    void streamsThatNeverFinishAreCutAtTheTotalTimeoutAndStoredAsFailures() throws Exception {
+        stall = new CountDownLatch(1);
+        try (var user = loggedIn()) {
+            long started = System.nanoTime();
+            var response = user.sendJson("POST", PATH, "{\"message\":\"stall\"}");
+            long elapsedMillis = (System.nanoTime() - started) / 1_000_000;
+            assertEquals(200, response.statusCode());
+            assertTrue(elapsedMillis >= STREAM_TIMEOUT_SECONDS * 1000L - 200 && elapsedMillis < 8000,
+                    "AI 서버가 멈춰도 제한 시간(2초) 뒤에 끝난다: " + elapsedMillis + "ms");
+            String body = response.body();
+            assertTrue(body.startsWith("event: session\n"), body);
+            assertTrue(body.contains("event: error\ndata: {\"message\":\"답변이 너무 오래 걸려"), body);
+            assertFalse(body.contains("event: done"), body);
+
+            String id = sessionIdOf(RECEIVED.poll(5, TimeUnit.SECONDS));
+            String detail = user.get(CONVERSATIONS + "/" + id).body();
+            assertTrue(detail.contains("\"content\":\"stall\""), "질문은 저장: " + detail);
+            assertTrue(detail.contains("\"status\":\"error\"") && detail.contains("답변이 너무 오래 걸려"), "시간 초과는 실패 답변으로 저장: " + detail);
+        } finally {
+            stall.countDown();
+        }
+    }
+
+    static String multiAgentStream(String sessionId) {
+        return "event: session\ndata: {\"session_id\": \"" + sessionId + "\", \"agent\": \"orchestrator\"}\n\n"
+                + "event: agent_start\ndata: {\"id\": \"d1\", \"agent\": \"safety-agent\", \"display_name\": \"치안 에이전트\", \"task\": \"Camden 치안\"}\n\n"
+                + "event: agent_start\ndata: {\"id\": \"d2\", \"agent\": \"accommodation-agent\", \"display_name\": \"숙소 에이전트\", \"task\": \"Camden 숙소\"}\n\n"
+                + "event: tool_start\ndata: {\"id\": \"c1\", \"name\": \"summarize_boroughs\", \"args\": {\"borough\": \"Camden\"}, \"label\": \"자치구 비교 중\", \"agent\": \"safety-agent\"}\n\n"
+                + "event: tool_start\ndata: {\"id\": \"c1\", \"name\": \"search_accommodations\", \"args\": {\"limit\": 3}, \"label\": \"숙소 찾는 중\", \"agent\": \"accommodation-agent\"}\n\n"
+                + "event: tool_end\ndata: {\"id\": \"c1\", \"name\": \"summarize_boroughs\", \"ok\": true, \"summary\": \"자치구 1곳 비교\", \"agent\": \"safety-agent\"}\n\n"
+                + "event: agent_end\ndata: {\"id\": \"d1\", \"agent\": \"safety-agent\", \"display_name\": \"치안 에이전트\", \"ok\": true, \"summary\": \"도구 1번 사용\"}\n\n"
+                + "event: tool_end\ndata: {\"id\": \"c1\", \"name\": \"search_accommodations\", \"ok\": true, \"summary\": \"숙소 3곳\", \"agent\": \"accommodation-agent\"}\n\n"
+                + "event: agent_end\ndata: {\"id\": \"d2\", \"agent\": \"accommodation-agent\", \"display_name\": \"숙소 에이전트\", \"ok\": true, \"summary\": \"도구 1번 사용\"}\n\n"
+                + "event: token\ndata: {\"text\": \"Camden 숙소 3곳\"}\n\n"
+                + "event: done\ndata: {\"session_id\": \"" + sessionId + "\", \"agent\": \"orchestrator\", \"answer\": \"Camden 숙소 3곳\", "
+                + "\"lsoa_codes\": [], \"boroughs\": [\"Camden\"], \"tool_calls\": [{\"name\": \"summarize_boroughs\", \"args\": {\"borough\": \"Camden\"}, \"agent\": \"safety-agent\"}, "
+                + "{\"name\": \"search_accommodations\", \"args\": {\"limit\": 3}, \"agent\": \"accommodation-agent\"}]}\n\n";
+    }
+
     // ---- 가짜 AI 서버 ----
 
     static String sampleStream(String sessionId) {
@@ -374,8 +456,17 @@ class AgentChatRelayIntegrationTests {
     private static void handle(HttpExchange exchange) throws IOException {
         try (exchange) {
             String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            // 실제 AI 서버(ai-server/geoagent/api.py)처럼 내부 토큰부터 검사한다. 틀리면 RECEIVED에 넣지 않는다
+            if (!TOKEN.equals(exchange.getRequestHeaders().getFirst("X-Internal-Token"))) {
+                json(exchange, 401, "{\"detail\": \"내부 토큰이 없거나 올바르지 않습니다.\"}");
+                return;
+            }
             RECEIVED.add(body);
             String sessionId = sessionIdOf(body);
+            if (body.contains("auth-reject")) {
+                json(exchange, 401, "{\"detail\": \"내부 토큰이 없거나 올바르지 않습니다.\"}");
+                return;
+            }
             if (body.contains("missing-agent")) {
                 json(exchange, 404, "{\"detail\": \"알 수 없는 에이전트: 'nobody'. 가능한 값: ['geo-agent']\"}");
                 return;
@@ -398,6 +489,18 @@ class AgentChatRelayIntegrationTests {
             if (body.contains("stream-error")) {
                 out.write(("event: session\ndata: {\"session_id\": \"" + sessionId + "\", \"agent\": \"geo-agent\"}\n\n"
                         + "event: error\ndata: {\"message\": \"OpenAI 장애\"}\n\n").getBytes(StandardCharsets.UTF_8));
+            } else if (body.contains("multi-agent")) {
+                out.write(multiAgentStream(sessionId).getBytes(StandardCharsets.UTF_8));
+            } else if (body.contains("\"stall\"")) {
+                // session만 보내고 멈춘다 (헤더는 이미 보냄 → response-timeout으로는 못 끊는다)
+                out.write(stream.substring(0, stream.indexOf("\n\n") + 2).getBytes(StandardCharsets.UTF_8));
+                out.flush();
+                try {
+                    stall.await(15, TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                return;
             } else if (body.contains("cut-off")) {
                 out.write(stream.substring(0, stream.indexOf("event: done")).getBytes(StandardCharsets.UTF_8));
             } else if (body.contains("\"slow\"")) {

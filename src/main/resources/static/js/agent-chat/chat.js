@@ -4,7 +4,8 @@
  * 5일 차: 질문·답변은 Spring이 저장한다. "내 대화" 목록에서 고르면 메시지와 지도 강조를 복원하고,
  * 새로고침하면 마지막 대화(sessionStorage의 대화 ID)를 다시 불러온다 (js/agent-chat/history.js).
  * 6일 차: 기본 에이전트가 오케스트레이터다. agent_start/agent_end로 "치안 에이전트 · 맡은 일" 위임 줄을 만들고,
- * agent 필드가 붙은 tool_start/tool_end는 그 위임 줄 아래에 "치안 에이전트: 자치구 비교 중"으로 보여준다. */
+ * agent 필드가 붙은 tool_start/tool_end는 그 위임 줄 아래에 "치안 에이전트: 자치구 비교 중"으로 보여준다.
+ * 7일 차: 답변을 안전한 마크다운(목록·표·굵게·코드, js/agent-chat/markdown.js)으로 그리고, "내 대화" 목록에 에이전트 이름을 보여준다. */
 (() => {
     const ENDPOINT = "/api/agent/chat/stream";
     const SESSION_KEY = "geoagent.sessionId";
@@ -69,8 +70,16 @@
         });
     }
 
-    /** **굵게**만 살리고 나머지는 글자 그대로 넣는다 (innerHTML을 쓰지 않아 답변 내용이 HTML로 해석되지 않는다). */
+    /**
+     * 답변 그리기. 7일 차: markdown.js가 있으면 목록·표·굵게·코드까지 허용 태그로만 그린다(innerHTML 없음).
+     * 없으면(스크립트를 못 불러온 경우) 5일 차처럼 **굵게**만 살리고 나머지는 글자 그대로 넣는다.
+     */
     function renderAnswer(element, text) {
+        const markdown = typeof window !== "undefined" ? window.AgentChatMarkdown : null;
+        if (markdown) {
+            markdown.render(element, String(text || ""), element.ownerDocument || document);
+            return;
+        }
         element.replaceChildren();
         String(text || "").split(/(\*\*[^*\n]+\*\*)/).forEach((part) => {
             if (!part) return;
@@ -84,7 +93,14 @@
         });
     }
 
-    const api = { formatArgs, buildEvidence, agentName, stepText, TOOL_INFO, AGENT_NAMES };
+    /** "내 대화" 목록의 에이전트 표시. 기본 에이전트(오케스트레이터)는 표시하지 않아 목록을 짧게 둔다. 7일 차. */
+    const DEFAULT_AGENT = "orchestrator";
+    function conversationAgentLabel(agent) {
+        if (!agent || agent === DEFAULT_AGENT) return "";
+        return agentName(agent);
+    }
+
+    const api = { formatArgs, buildEvidence, agentName, stepText, conversationAgentLabel, TOOL_INFO, AGENT_NAMES };
     if (typeof window !== "undefined") window.AgentChatView = api;
     if (typeof module !== "undefined" && module.exports) module.exports = api;
 
@@ -279,8 +295,17 @@
             const when = document.createElement("span");
             when.className = "agent-conversation-when";
             when.textContent = History.formatWhen(conversation.updated_at);
-            open.append(title, when);
-            open.title = conversation.title || "";
+            const agentLabel = conversationAgentLabel(conversation.agent);
+            if (agentLabel) {
+                // 오케스트레이터가 아닌 대화(6일 차 이전의 geo-agent 대화 등)만 작은 표시를 붙인다
+                const badge = document.createElement("span");
+                badge.className = "agent-conversation-agent";
+                badge.textContent = agentLabel;
+                open.append(title, badge, when);
+            } else {
+                open.append(title, when);
+            }
+            open.title = [conversation.title || "", agentName(conversation.agent)].filter(Boolean).join(" · ");
             open.addEventListener("click", () => restore(conversation.id));
             const remove = document.createElement("button");
             remove.type = "button";

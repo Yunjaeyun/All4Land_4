@@ -53,7 +53,7 @@ class MapPageIntegrationTests {
                 "/css/navigation.css", "/css/custom-layer/panel.css",
                 "/js/restaurant/restaurant.js", "/css/restaurant/panel.css",
                 "/js/accommodation/accommodation.js", "/css/accommodation/panel.css",
-                "/js/agent-chat/stream.js", "/js/agent-chat/highlight.js", "/js/agent-chat/chat.js", "/js/agent-chat/history.js", "/css/agent-chat/panel.css",
+                "/js/agent-chat/stream.js", "/js/agent-chat/highlight.js", "/js/agent-chat/chat.js", "/js/agent-chat/history.js", "/js/agent-chat/markdown.js", "/css/agent-chat/panel.css",
                 "/js/mobile.js", "/css/mobile.css" }) {
             assertTrue(html.contains(resource));
             assertEquals(200, get(resource).statusCode(), resource);

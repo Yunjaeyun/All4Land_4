@@ -28,3 +28,6 @@ CREATE TABLE IF NOT EXISTS agent_messages (
 );
 CREATE INDEX IF NOT EXISTS ix_agent_messages_conversation ON agent_messages (conversation_id, id);
 CREATE INDEX IF NOT EXISTS ix_agent_messages_user_questions ON agent_messages (created_at) WHERE role = 'user';
+-- 7일 차: 숨긴 지 오래된 대화를 지우는 작업(AgentConversationPurger)이 deleted_at으로 찾는다
+CREATE INDEX IF NOT EXISTS ix_agent_conversations_deleted
+    ON agent_conversations (deleted_at) WHERE deleted_at IS NOT NULL;

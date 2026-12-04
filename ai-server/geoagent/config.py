@@ -34,6 +34,17 @@ class Settings(BaseSettings):
     # 에이전트 정의 폴더들(agents/<name>/agent.yaml + SOUL.md)이 있는 곳과 /chat의 기본 에이전트
     agents_dir: Path = DEFAULT_AGENTS_DIR
     default_agent: str = DEFAULT_AGENT
+    # 7일 차: Spring ↔ AI 서버 내부 토큰. Spring이 X-Internal-Token 헤더로 보내고 AI 서버가 검사한다(/health 제외).
+    # 비어 있으면 검사하지 않는다(로컬 개발 편의). 시작할 때 경고 로그를 남긴다. 운영에서는 반드시 채운다.
+    geoagent_internal_token: SecretStr | None = None
+
+    @property
+    def internal_token(self) -> str | None:
+        """공백만 있는 값도 '없음'으로 본다."""
+        if self.geoagent_internal_token is None:
+            return None
+        value = self.geoagent_internal_token.get_secret_value().strip()
+        return value or None
 
     @property
     def has_openai_key(self) -> bool:

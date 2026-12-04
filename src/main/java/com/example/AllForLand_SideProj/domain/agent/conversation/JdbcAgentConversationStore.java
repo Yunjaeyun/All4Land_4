@@ -150,6 +150,12 @@ public class JdbcAgentConversationStore implements AgentConversationStore, Appli
         return count == null ? 0 : count;
     }
 
+    @Override
+    public int purgeDeletedBefore(Instant cutoff) {
+        // agent_messages는 FK ON DELETE CASCADE로 함께 지워진다
+        return jdbc.update("DELETE FROM agent_conversations WHERE deleted_at IS NOT NULL AND deleted_at < ?", timestamp(cutoff));
+    }
+
     // ---- 행 변환 ----
 
     private static final RowMapper<Conversation> CONVERSATION = (rs, i) -> new Conversation(

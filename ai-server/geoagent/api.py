@@ -6,11 +6,13 @@
 
 from __future__ import annotations
 
+import logging
+import secrets
 import uuid
 from typing import Any
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 
 from geoagent.agent_spec import AgentSpec
 from geoagent.config import Settings, get_settings
@@ -25,6 +27,13 @@ SSE_HEADERS = {
     "X-Accel-Buffering": "no",  # 프록시(nginx)가 이벤트를 모아서 보내지 않게
 }
 
+# 7일 차: Spring → AI 서버 내부 토큰 헤더. Spring AgentChatClient와 같은 이름을 쓴다.
+INTERNAL_TOKEN_HEADER = "X-Internal-Token"
+# 토큰 없이 부를 수 있는 경로. 컨테이너 헬스체크(docker compose)가 토큰 없이 부른다.
+PUBLIC_PATHS = frozenset({"/health"})
+
+logger = logging.getLogger(__name__)
+
 
 def create_app(runtime: AgentRuntime | None = None, settings: Settings | None = None) -> FastAPI:
     """runtime을 주면 그대로 쓰고(테스트), 없으면 설정으로 만든다(레지스트리는 이때 검증)."""
@@ -32,6 +41,7 @@ def create_app(runtime: AgentRuntime | None = None, settings: Settings | None = 
     rt = runtime or build_default_runtime(s)
 
     app = FastAPI(title="GeoAgent AI Server", version="0.3.0")
+    install_internal_token_check(app, s.internal_token)
 
     def prepare(request: ChatRequest) -> tuple[AgentSpec, Any, str]:
         """에이전트 이름 확인(404) → 그래프 준비(키 없으면 503) → session_id. 스트림 시작 전에 끝낸다."""
@@ -79,6 +89,46 @@ def create_app(runtime: AgentRuntime | None = None, settings: Settings | None = 
         )
 
     return app
+
+
+def install_internal_token_check(app: FastAPI, token: str | None) -> None:
+    """X-Internal-Token 검사 (7일 차).
+
+    - 토큰이 설정돼 있으면 /health 밖의 모든 요청에 같은 값이 있어야 한다. 없거나 다르면 401 `{"detail"}`.
+    - 비어 있으면 검사하지 않고 경고만 남긴다. 로컬에서 `uvicorn`만 띄워 curl로 시험할 때 편하게 하려는 것이다.
+      운영에서는 compose가 AI 서버의 외부 포트를 열지 않아 1차로 막히고, 토큰이 2차 방어다.
+    """
+    if token is None:
+        logger.warning(
+            "GEOAGENT_INTERNAL_TOKEN이 비어 있어 내부 토큰 검사를 하지 않습니다. "
+            "로컬 개발용 설정입니다. 운영에서는 Spring과 같은 값을 넣으세요."
+        )
+        return
+    app.add_middleware(InternalTokenMiddleware, token=token)
+
+
+class InternalTokenMiddleware:
+    """순수 ASGI 미들웨어. `@app.middleware("http")`(BaseHTTPMiddleware)를 쓰지 않은 이유:
+    그쪽은 응답을 한 겹 더 감싸서 SSE 스트림의 연결 끊김 전달·취소가 덜 직접적이다. 여기서는 통과한 요청을 손대지 않는다.
+    비교는 secrets.compare_digest(값에 따라 걸리는 시간이 달라지지 않게).
+    """
+
+    def __init__(self, app: Any, token: str) -> None:
+        self.app = app
+        self.expected = token.encode("utf-8")
+
+    async def __call__(self, scope: dict[str, Any], receive: Any, send: Any) -> None:
+        if scope["type"] == "http" and scope.get("path") not in PUBLIC_PATHS:
+            given = b""
+            for name, value in scope.get("headers", []):
+                if name.decode("latin-1").lower() == INTERNAL_TOKEN_HEADER.lower():
+                    given = value
+                    break
+            if not secrets.compare_digest(given, self.expected):
+                response = JSONResponse(status_code=401, content={"detail": "내부 토큰이 없거나 올바르지 않습니다."})
+                await response(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
 
 
 app = create_app()

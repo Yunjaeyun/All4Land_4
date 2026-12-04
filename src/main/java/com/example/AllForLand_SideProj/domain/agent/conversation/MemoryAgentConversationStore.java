@@ -34,7 +34,7 @@ public class MemoryAgentConversationStore implements AgentConversationStore {
         final String title;
         final Instant createdAt;
         Instant updatedAt;
-        boolean deleted;
+        Instant deletedAt;
         final List<Message> messages = new ArrayList<>();
 
         Entry(String owner, String agent, String title, Instant createdAt) {
@@ -106,7 +106,7 @@ public class MemoryAgentConversationStore implements AgentConversationStore {
     @Override
     public synchronized Page list(String loginId, int page, int size) {
         List<Conversation> mine = conversations.entrySet().stream()
-                .filter(e -> e.getValue().owner.equals(loginId) && !e.getValue().deleted)
+                .filter(e -> e.getValue().owner.equals(loginId) && e.getValue().deletedAt == null)
                 .map(e -> summary(e.getKey(), e.getValue()))
                 .sorted(Comparator.comparing(Conversation::updatedAt).reversed())
                 .toList();
@@ -118,7 +118,7 @@ public class MemoryAgentConversationStore implements AgentConversationStore {
     @Override
     public synchronized boolean delete(String loginId, String id, Instant now) {
         Optional<Entry> entry = owned(loginId, id);
-        entry.ifPresent(e -> e.deleted = true);
+        entry.ifPresent(e -> e.deletedAt = now);
         return entry.isPresent();
     }
 
@@ -128,9 +128,16 @@ public class MemoryAgentConversationStore implements AgentConversationStore {
         return times == null ? 0 : times.stream().filter(t -> !t.isBefore(since)).count();
     }
 
+    @Override
+    public synchronized int purgeDeletedBefore(Instant cutoff) {
+        int before = conversations.size();
+        conversations.values().removeIf(e -> e.deletedAt != null && e.deletedAt.isBefore(cutoff));
+        return before - conversations.size();
+    }
+
     private Optional<Entry> owned(String loginId, String id) {
         Entry entry = id == null ? null : conversations.get(id);
-        return entry != null && !entry.deleted && entry.owner.equals(loginId) ? Optional.of(entry) : Optional.empty();
+        return entry != null && entry.deletedAt == null && entry.owner.equals(loginId) ? Optional.of(entry) : Optional.empty();
     }
 
     private static Conversation summary(String id, Entry e) {

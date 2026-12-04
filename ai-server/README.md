@@ -38,6 +38,7 @@ pip install -e ".[dev]"
 | `SPATIAL_API_TIMEOUT_SECONDS` | `10` | Spring 호출 타임아웃(초) |
 | `AGENTS_DIR` | `ai-server/agents` | 에이전트 정의 폴더들이 있는 곳 |
 | `DEFAULT_AGENT` | `orchestrator` | `/chat`에서 `agent`를 생략했을 때 쓸 에이전트 (6일 차에 `geo-agent` → `orchestrator`) |
+| `GEOAGENT_INTERNAL_TOKEN` | (없음) | (7일 차) 있으면 `/health` 밖의 모든 요청에 `X-Internal-Token` 헤더가 같은 값이어야 한다(아니면 401). 없으면 검사하지 않고 경고 로그. Spring도 같은 값을 읽어 헤더로 보낸다 |
 
 빈 값(`OPENAI_MODEL=`)은 기본값으로 처리한다. 키는 `SecretStr`이라 로그·`/health`에 찍히지 않는다.
 
@@ -89,6 +90,18 @@ python scripts/smoke_chat.py --stream "캠든에서 조용한 동네 알려줘" 
 
 `OPENAI_API_KEY`가 없거나 Spring이 응답하지 않으면 호출하지 않고 `[skip]`을 출력한 뒤 끝난다.
 
+### Docker (7일 차)
+
+```bash
+docker build -t geoagent-ai ai-server          # 저장소 루트에서. 컨텍스트 = ai-server/
+docker run --rm -p 8000:8000 -e OPENAI_API_KEY=... -e SPATIAL_API_BASE_URL=http://host.docker.internal:8080 geoagent-ai
+```
+
+- `python:3.14-slim` 2단계 빌드: 의존성(`pyproject.toml`의 `dependencies`만, dev 제외)을 가상환경에 먼저 설치해 레이어를 캐시하고, 실행 이미지에는 가상환경 + `geoagent/` + `agents/`만 복사한다. 비루트 사용자 `app`.
+- `uvicorn geoagent.api:app --workers 1`: 대화 기억이 프로세스 메모리(InMemorySaver)라 워커를 늘리면 대화가 워커마다 나뉜다.
+- 운영에서는 `docker-compose.prod.yml`의 `ai-server` 서비스로 뜬다(외부 포트 없음, 메모리 256m, `/health` 헬스체크). 이미지는 GitHub Actions가 GHCR에 올린다. `docs/deploy.md`.
+- 로컬 개발은 지금처럼 `uvicorn ... --reload`로 따로 띄우면 된다(이미지 불필요).
+
 ## 테스트
 
 ```bash
@@ -107,6 +120,7 @@ pytest
 | `tests/test_stream.py` | 10 | SSE 이벤트 순서·내용, 토큰 조각, 도구 오류는 `tool_end(ok=false)`, LLM 예외는 `error`로 종료, HTTP 오류, `/chat`과 세션 공유, SSE 형식 |
 | `tests/test_history.py` | 6 | (5일 차) 비어 있는 thread에만 history 채우기 |
 | `tests/test_orchestrator.py` | 14 | (6일 차) 한 에이전트/두 에이전트 위임, 병렬 실행, 하위 에이전트 실패, 위임·도구 한도, 결과 합치기, SSE 순서, 질문마다 한도 초기화, 토큰은 최종 답만, geo-agent 그대로 |
+| `tests/test_internal_token.py` | 5 | (7일 차) 내부 토큰: 없음·틀림 401(`/agents`·`/chat`·`/chat/stream`), 맞으면 통과·SSE 그대로, `/health`는 열림, 빈 값이면 검사 끔 + 경고, 환경변수·repr 숨김 |
 | `tests/test_tool_results.py` | 12 | 지도 강조 규칙(상위 3·limit·최대 5·필터 시 전체), `tool_end` 요약 문구 |
 
 ## 구조
@@ -132,7 +146,9 @@ ai-server/
 │   ├── tool_results.py      도구 결과 해석: tool_end 요약 문구, 지도 강조 규칙
 │   ├── streaming.py         graph.astream → SSE 이벤트
 │   ├── schemas.py           요청·응답 모델
-│   └── api.py               FastAPI (/health, /agents, /chat, /chat/stream)
+│   └── api.py               FastAPI (/health, /agents, /chat, /chat/stream) + (7일 차) 내부 토큰 미들웨어
+├── Dockerfile               (7일 차) 운영 이미지 (python:3.14-slim, 비루트, uvicorn 워커 1)
+├── .dockerignore
 ├── scripts/smoke_chat.py    실제 OpenAI + Spring 확인용 (--stream 지원)
 └── tests/
 ```

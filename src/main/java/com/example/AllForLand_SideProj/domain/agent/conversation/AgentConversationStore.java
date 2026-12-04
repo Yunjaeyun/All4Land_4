@@ -86,4 +86,11 @@ public interface AgentConversationStore {
 
     /** since 이후 이 사용자가 보낸 질문 수 (삭제한 대화 포함). 하루 호출 한도에 쓴다. */
     long countQuestionsSince(String loginId, Instant since);
+
+    /**
+     * (7일 차) cutoff보다 먼저 지운(숨긴) 대화와 그 메시지를 실제로 지운다. 지운 대화 수를 돌려준다.
+     * 숨긴 대화는 이어 쓸 수 없으므로 그 메시지는 모두 숨긴 시각 즈음까지의 것이다. cutoff가 하루 넘게 지난 시각이면
+     * 오늘 질문 수({@link #countQuestionsSince})에 들어가는 행은 지워지지 않는다 ({@link AgentConversationPurger}).
+     */
+    int purgeDeletedBefore(Instant cutoff);
 }
