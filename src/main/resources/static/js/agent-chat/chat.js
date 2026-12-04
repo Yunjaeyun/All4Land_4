@@ -1,6 +1,8 @@
 /* AI 분석(GeoAgent) 채팅 패널. 질문을 Spring 중계(/api/agent/chat/stream)로 보내고
  * 단계(tool_start/tool_end) → 답변 조각(token) → 완료(done)를 차례로 그린다.
- * 지도 강조는 "agent-chat:highlight" 이벤트로 map.html에 맡긴다 (js/agent-chat/highlight.js). */
+ * 지도 강조는 "agent-chat:highlight" 이벤트로 map.html에 맡긴다 (js/agent-chat/highlight.js).
+ * 5일 차: 질문·답변은 Spring이 저장한다. "내 대화" 목록에서 고르면 메시지와 지도 강조를 복원하고,
+ * 새로고침하면 마지막 대화(sessionStorage의 대화 ID)를 다시 불러온다 (js/agent-chat/history.js). */
 (() => {
     const ENDPOINT = "/api/agent/chat/stream";
     const SESSION_KEY = "geoagent.sessionId";
@@ -75,7 +77,14 @@
     const loginNotice = document.getElementById("agent-chat-login");
     const examples = [...panel.querySelectorAll(".agent-chat-example")];
     const loggedIn = panel.dataset.loggedIn === "true";
+    const historyBox = document.getElementById("agent-chat-history");
+    const historyList = document.getElementById("agent-chat-conversations");
+    const historyCount = document.getElementById("agent-chat-history-count");
+    const historyStatus = document.getElementById("agent-chat-history-status");
+    const History = window.AgentChatHistory;
+    const RECENT_CONVERSATIONS = 10;
     let controller = null;
+    let restoring = false;
 
     function readSession() {
         try { return sessionStorage.getItem(SESSION_KEY); } catch (ignored) { return null; }
@@ -93,6 +102,7 @@
         sendButton.disabled = busy || !loggedIn;
         resetButton.disabled = busy;
         examples.forEach((button) => { button.disabled = busy || !loggedIn; });
+        historyList.querySelectorAll("button").forEach((button) => { button.disabled = busy; });
         stopButton.hidden = !busy;
     }
 
@@ -101,7 +111,7 @@
         clearMapButton.hidden = !(lsoaCodes.length || boroughs.length);
     }
 
-    function createTurn(question) {
+    function createTurn(question, { scroll = true } = {}) {
         const turn = document.createElement("div");
         turn.className = "agent-turn";
         const questionEl = document.createElement("p");
@@ -114,8 +124,9 @@
         answerEl.className = "agent-answer pending";
         answerEl.textContent = "질문을 보내는 중…";
         turn.append(questionEl, stepsEl, answerEl);
+        if (!question) questionEl.hidden = true;
         log.append(turn);
-        turn.scrollIntoView({ block: "end", behavior: "smooth" });
+        if (scroll) turn.scrollIntoView({ block: "end", behavior: "smooth" });
         return { turn, stepsEl, answerEl, steps: new Map(), tokens: "" };
     }
 
@@ -188,6 +199,135 @@
         view.turn.append(details);
     }
 
+    // ---- 5일 차: 내 대화 목록 · 복원 ----
+
+    function markActive() {
+        historyList.querySelectorAll(".agent-conversation").forEach((item) => {
+            item.classList.toggle("active", item.dataset.id === sessionId);
+        });
+    }
+
+    function showHistoryStatus(text) {
+        historyStatus.textContent = text || "";
+        historyStatus.hidden = !text;
+    }
+
+    function renderConversationList(page) {
+        const conversations = page.conversations || [];
+        historyList.replaceChildren();
+        conversations.forEach((conversation) => {
+            const item = document.createElement("li");
+            item.className = "agent-conversation";
+            item.dataset.id = conversation.id;
+            const open = document.createElement("button");
+            open.type = "button";
+            open.className = "agent-conversation-open";
+            const title = document.createElement("span");
+            title.className = "agent-conversation-title";
+            title.textContent = conversation.title || "제목 없는 대화";
+            const when = document.createElement("span");
+            when.className = "agent-conversation-when";
+            when.textContent = History.formatWhen(conversation.updated_at);
+            open.append(title, when);
+            open.title = conversation.title || "";
+            open.addEventListener("click", () => restore(conversation.id));
+            const remove = document.createElement("button");
+            remove.type = "button";
+            remove.className = "agent-conversation-delete";
+            remove.textContent = "×";
+            remove.setAttribute("aria-label", `대화 삭제: ${conversation.title || ""}`);
+            remove.addEventListener("click", () => removeConversation(conversation));
+            item.append(open, remove);
+            historyList.append(item);
+        });
+        historyCount.textContent = conversations.length ? `${conversations.length}${page.has_next ? "+" : ""}` : "";
+        historyBox.hidden = false;
+        showHistoryStatus(conversations.length ? "" : "아직 저장된 대화가 없어요. 질문하면 여기에 남아요.");
+        markActive();
+    }
+
+    async function refreshConversations() {
+        if (!loggedIn || !History) return;
+        try {
+            renderConversationList(await History.listConversations({ size: RECENT_CONVERSATIONS }));
+        } catch (error) {
+            historyBox.hidden = false;
+            showHistoryStatus(error.message);
+        }
+    }
+
+    function renderStoredTurn(stored) {
+        const view = createTurn(stored.question, { scroll: false });
+        const answer = stored.answer;
+        if (!answer) {
+            view.answerEl.className = "agent-answer error";
+            view.answerEl.textContent = "답변이 저장되지 않았어요.";
+            return;
+        }
+        if (answer.status === "error") {
+            view.answerEl.className = "agent-answer error";
+            view.answerEl.textContent = answer.content || "답변을 만들지 못했어요.";
+            return;
+        }
+        view.answerEl.className = "agent-answer";
+        renderAnswer(view.answerEl, answer.content || "답변이 비어 있어요.");
+        renderMapRow(view, answer);
+        renderEvidence(view, answer);
+    }
+
+    /** 저장된 대화를 불러와 기록·지도 강조를 다시 그린다. 없으면(지웠거나 남의 대화) 새 대화로 둔다. */
+    async function restore(id, { quiet = false } = {}) {
+        if (!loggedIn || !History || controller || restoring) return;
+        restoring = true;
+        setBusy(true);
+        try {
+            const conversation = await History.getConversation(id);
+            if (!conversation) {
+                if (id === sessionId) {
+                    sessionId = null;
+                    writeSession(null);
+                }
+                if (!quiet) showHistoryStatus("이 대화를 찾을 수 없어요. 지워졌을 수 있어요.");
+                markActive();
+                return;
+            }
+            sessionId = conversation.id;
+            writeSession(sessionId);
+            log.replaceChildren();
+            const turns = History.toTurns(conversation.messages);
+            turns.forEach(renderStoredTurn);
+            const last = History.lastHighlight(turns);
+            highlight(last.lsoaCodes, last.boroughs, !quiet);
+            log.lastElementChild?.scrollIntoView({ block: "end" });
+            markActive();
+        } catch (error) {
+            if (!quiet) showHistoryStatus(error.message);
+        } finally {
+            restoring = false;
+            setBusy(false);
+        }
+    }
+
+    function startNewConversation() {
+        sessionId = null;
+        writeSession(null);
+        log.replaceChildren();
+        highlight([], [], false);
+        markActive();
+    }
+
+    async function removeConversation(conversation) {
+        if (controller || !window.confirm(`"${conversation.title || "이 대화"}"를 지울까요? 되돌릴 수 없어요.`)) return;
+        try {
+            await History.deleteConversation(conversation.id, { headers: window.csrfHeaders ? window.csrfHeaders() : {} });
+            if (conversation.id === sessionId) startNewConversation();
+        } catch (error) {
+            showHistoryStatus(error.status === 403 ? "보안 토큰이 만료됐어요. 새로고침해 주세요." : error.message);
+            return;
+        }
+        refreshConversations();
+    }
+
     async function ask(question) {
         const message = question.trim();
         if (!message || controller || !loggedIn) return;
@@ -252,6 +392,7 @@
         } finally {
             controller = null;
             setBusy(false);
+            refreshConversations();
             view.turn.scrollIntoView({ block: "end", behavior: "smooth" });
             if (window.matchMedia("(min-width: 721px)").matches) input.focus();
         }
@@ -271,14 +412,15 @@
     examples.forEach((button) => button.addEventListener("click", () => ask(button.textContent)));
     stopButton.addEventListener("click", () => { if (controller) controller.abort(); });
     resetButton.addEventListener("click", () => {
-        sessionId = null;
-        writeSession(null);
-        log.replaceChildren();
-        highlight([], [], false);
+        startNewConversation();
         input.focus();
     });
     clearMapButton.addEventListener("click", () => highlight([], [], false));
 
     loginNotice.hidden = loggedIn;
     setBusy(false);
+    if (loggedIn) {
+        // 새로고침하면 마지막 대화를 다시 보여준다 (지도 이동은 하지 않고 강조만)
+        refreshConversations().then(() => { if (sessionId) restore(sessionId, { quiet: true }); });
+    }
 })();

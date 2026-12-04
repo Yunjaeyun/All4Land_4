@@ -45,7 +45,7 @@ class MapPageIntegrationTests {
                 "id=\"layer-register\"", "id=\"layer-query-form\"", "new window.CustomLayerDraw(map)",
                 "data-menu=\"restaurant\"", "id=\"restaurant-panel\"", "id=\"restaurant-form\"", "id=\"restaurant-list\"", "initRestaurants(map)",
                 "data-menu=\"accommodation\"", "id=\"accommodation-panel\"", "id=\"accommodation-form\"", "id=\"accommodation-list\"", "initAccommodations(map)",
-                "data-menu=\"agent-chat\"", "id=\"agent-chat-panel\"", "id=\"agent-chat-form\"", "AgentChatHighlight.attach(map, geojson)" }) {
+                "data-menu=\"agent-chat\"", "id=\"agent-chat-panel\"", "id=\"agent-chat-form\"", "id=\"agent-chat-history\"", "/js/agent-chat/history.js", "AgentChatHighlight.attach(map, geojson)" }) {
             assertTrue(html.contains(expected), expected);
         }
         for (var resource : new String[] { "/js/custom-layer/panel.js", "/js/custom-layer/draw.js",
@@ -53,7 +53,7 @@ class MapPageIntegrationTests {
                 "/css/navigation.css", "/css/custom-layer/panel.css",
                 "/js/restaurant/restaurant.js", "/css/restaurant/panel.css",
                 "/js/accommodation/accommodation.js", "/css/accommodation/panel.css",
-                "/js/agent-chat/stream.js", "/js/agent-chat/highlight.js", "/js/agent-chat/chat.js", "/css/agent-chat/panel.css",
+                "/js/agent-chat/stream.js", "/js/agent-chat/highlight.js", "/js/agent-chat/chat.js", "/js/agent-chat/history.js", "/css/agent-chat/panel.css",
                 "/js/mobile.js", "/css/mobile.css" }) {
             assertTrue(html.contains(resource));
             assertEquals(200, get(resource).statusCode(), resource);

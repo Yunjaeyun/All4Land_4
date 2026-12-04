@@ -54,3 +54,20 @@ aside.agent-chat-panel { width: min(380px, calc(100vw - 32px)); }
 .agent-chat-button:disabled { cursor: not-allowed; opacity: 0.5; }
 .agent-chat-button:focus-visible, .agent-chat-example:focus-visible, .agent-map-show:focus-visible { outline: 2px solid var(--sage); outline-offset: 2px; }
 .agent-chat-footnote { margin: 10px 0 0; color: var(--ink-3); font-size: 10px; line-height: 1.45; }
+
+/* 5일 차: 내 대화 목록 */
+.agent-chat-history { margin: 0 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--field); }
+.agent-chat-history > summary { padding: 8px 12px; color: var(--ink); font-size: 13px; font-weight: 600; cursor: pointer; }
+.agent-chat-history-count { color: var(--ink-3); font-weight: 400; }
+.agent-chat-conversations { display: grid; gap: 2px; margin: 0; padding: 0 6px 6px; list-style: none; }
+.agent-conversation { display: flex; align-items: center; gap: 4px; border-radius: 8px; }
+.agent-conversation.active { background: rgba(91, 60, 196, 0.1); }
+.agent-conversation-open { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; padding: 6px 8px; border: 0; background: none; color: var(--ink-2); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+.agent-conversation-open:hover, .agent-conversation.active .agent-conversation-open { color: var(--ink); }
+.agent-conversation-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-conversation-when { flex: none; color: var(--ink-3); font-size: 11px; }
+.agent-conversation-delete { flex: none; width: 28px; height: 28px; border: 0; border-radius: 6px; background: none; color: var(--ink-3); font-size: 15px; line-height: 1; cursor: pointer; }
+.agent-conversation-delete:hover { background: rgba(0, 0, 0, 0.06); color: var(--ink); }
+.agent-conversation-open:focus-visible, .agent-conversation-delete:focus-visible { outline: 2px solid var(--sage); outline-offset: 1px; }
+.agent-conversation-open:disabled, .agent-conversation-delete:disabled { cursor: not-allowed; opacity: 0.5; }
+.agent-chat-history-status { margin: 0; padding: 0 12px 8px; color: var(--ink-3); font-size: 12px; }

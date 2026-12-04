@@ -10,6 +10,12 @@
         AI 분석은 로그인한 사용자만 쓸 수 있어요. <a th:href="@{/login}">로그인하기</a>
     </p>
 
+    <details id="agent-chat-history" class="agent-chat-history" hidden>
+        <summary>내 대화 <span id="agent-chat-history-count" class="agent-chat-history-count"></span></summary>
+        <ul id="agent-chat-conversations" class="agent-chat-conversations" aria-label="최근 대화"></ul>
+        <p id="agent-chat-history-status" class="agent-chat-history-status" hidden></p>
+    </details>
+
     <div id="agent-chat-examples" class="agent-chat-examples" role="group" aria-label="예시 질문">
         <button type="button" class="agent-chat-example">안전하고 공원 많은 동네 3곳 추천해줘</button>
         <button type="button" class="agent-chat-example">가장 안전한 자치구 3곳은 어디야?</button>

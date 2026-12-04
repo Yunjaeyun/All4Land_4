@@ -27,4 +27,8 @@ geoagent:
     ai-server-url: ${GEOAGENT_AI_SERVER_URL:http://localhost:8000}
     connect-timeout: 5s
     response-timeout: 30s
-    requests-per-minute: ${GEOAGENT_CHAT_REQUESTS_PER_MINUTE:10}
+    requests-per-minute: ${GEOAGENT_CHAT_REQUESTS_PER_MINUTE:10}   # 사용자(로그인 ID)당 분당
+    # 5일 차: 대화 기록 DB 저장 (agent_conversations / agent_messages, map-only에서는 메모리)
+    requests-per-day: ${GEOAGENT_CHAT_REQUESTS_PER_DAY:100}         # 사용자당 하루 질문 수 (저장된 질문으로 셈)
+    daily-limit-zone: Asia/Seoul                                    # 하루 한도의 자정 기준
+    history-messages: 10                                            # 이어 묻을 때 AI 서버로 보낼 최근 메시지 수 (0~40)

@@ -10,6 +10,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -40,11 +41,24 @@ public class AgentChatClient {
      */
     public HttpResponse<InputStream> openStream(String message, String sessionId, String agent)
             throws IOException, InterruptedException {
+        return openStream(message, sessionId, agent, List.of());
+    }
+
+    /**
+     * history: 저장된 이전 대화({role, content}, 오래된 것부터). 비어 있으면 본문에 넣지 않는다.
+     * AI 서버는 그 세션의 메모리가 비어 있을 때만 history를 쓰고, 이미 있으면 무시한다 (서버 재시작 대비, 5일 차).
+     */
+    public HttpResponse<InputStream> openStream(String message, String sessionId, String agent,
+                                                List<Map<String, String>> history)
+            throws IOException, InterruptedException {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("message", message);
         body.put("session_id", sessionId);
         if (agent != null && !agent.isBlank()) {
             body.put("agent", agent);
+        }
+        if (history != null && !history.isEmpty()) {
+            body.put("history", history);
         }
         HttpRequest request = HttpRequest.newBuilder(properties.streamUri())
                 .timeout(properties.responseTimeout())

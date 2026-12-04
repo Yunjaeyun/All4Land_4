@@ -65,6 +65,14 @@ final class BrowserSession implements AutoCloseable {
         return client.send(request, HttpResponse.BodyHandlers.ofString());
     }
 
+    /** CSRF 헤더 없이 보낸다 (DELETE 등 CSRF 검사가 걸리는지 확인용). */
+    HttpResponse<String> sendWithoutCsrf(String method, String path) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create(base + path))
+                .method(method, HttpRequest.BodyPublishers.noBody())
+                .build();
+        return client.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
     /** 폼 로그인. 성공하면 세션이 바뀌므로 CSRF 토큰도 새로 받는다. */
     void login(String username, String password) throws Exception {
         refreshCsrf();

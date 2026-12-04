@@ -12,8 +12,10 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * 키(로그인 세션 ID)별로 최근 1분 동안의 요청 시각을 기억하는 슬라이딩 윈도 호출 제한.
+ * 키(로그인 ID, 5일 차부터. 4일 차에는 로그인 세션 ID)별로 최근 1분 동안의 요청 시각을 기억하는 슬라이딩 윈도 호출 제한.
+ * 사용자 기준이라 다시 로그인하거나 창을 여러 개 열어도 같이 센다.
  * 서버 메모리에만 있으므로 서버를 다시 켜면 초기화되고, 서버를 여러 대 띄우면 서버마다 따로 센다.
+ * 하루 한도는 DB에 저장된 질문 수로 따로 센다 ({@link AgentChatDailyLimit}).
  */
 @Component
 public class AgentChatRateLimiter {

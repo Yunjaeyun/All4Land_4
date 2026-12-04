@@ -7,6 +7,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.security.core.userdetails.User;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.env.Environment;
 import org.springframework.test.context.ActiveProfiles;
@@ -32,15 +38,17 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * 브라우저 → Spring(/api/agent/chat/stream) → 가짜 AI 서버(/chat/stream) 중계를 실제 HTTP로 검증한다.
  * 가짜 AI 서버는 JDK HttpServer로 띄우고, 명세(docs/geoagent/agent-stream-api.md)와 같은 SSE를 보낸다.
- * DB가 필요 없도록 map-only 프로필 + 테스트 전용 로그인 사용자(TestLoginUser)를 쓴다.
+ * DB가 필요 없도록 map-only 프로필(대화 기록은 MemoryAgentConversationStore) + 테스트 전용 로그인 사용자를 쓴다.
+ * 호출 제한이 사용자 기준(5일 차)이라 테스트마다 다른 사용자로 로그인한다 (ChatTestUsers).
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@Import(TestLoginUser.class)
+@Import(AgentChatRelayIntegrationTests.ChatTestUsers.class)
 @ActiveProfiles("map-only")
 class AgentChatRelayIntegrationTests {
 
     private static final String PATH = "/api/agent/chat/stream";
-    private static final int LIMIT = 4;
+    private static final String CONVERSATIONS = "/api/agent/conversations";
+    private static final int LIMIT = 6;
     private static final Pattern SESSION_ID = Pattern.compile("\"session_id\"\\s*:\\s*\"([^\"]+)\"");
 
     private static final HttpServer AI = startFakeAiServer();
@@ -71,10 +79,32 @@ class AgentChatRelayIntegrationTests {
         return new BrowserSession(environment.getProperty("local.server.port", Integer.class));
     }
 
+    /** 새 사용자로 로그인한다. 같은 사용자의 다른 로그인 세션이 필요하면 loggedInAs(같은 이름). */
     private BrowserSession loggedIn() throws Exception {
+        return loggedInAs("chat-user-" + UUID.randomUUID());
+    }
+
+    private BrowserSession loggedInAs(String username) throws Exception {
         var session = anonymous();
-        session.login(TestLoginUser.USERNAME, TestLoginUser.PASSWORD);
+        session.login(username, ChatTestUsers.PASSWORD);
         return session;
+    }
+
+    /** chat-user-로 시작하는 아무 이름이나 같은 비밀번호로 로그인되는 테스트 사용자. */
+    @TestConfiguration
+    static class ChatTestUsers {
+        static final String PASSWORD = "chat-test-password";
+
+        @Bean
+        UserDetailsService chatTestUsers(PasswordEncoder passwordEncoder) {
+            String encoded = passwordEncoder.encode(PASSWORD);
+            return username -> {
+                if (!username.startsWith("chat-user-")) {
+                    throw new UsernameNotFoundException(username);
+                }
+                return User.withUsername(username).password(encoded).roles("USER").build();
+            };
+        }
     }
 
     private static String sessionIdOf(String json) {
@@ -112,21 +142,142 @@ class AgentChatRelayIntegrationTests {
     }
 
     @Test
-    void conversationIdsCanOnlyBeReusedByTheLoginSessionThatStartedThem() throws Exception {
-        try (var owner = loggedIn(); var other = loggedIn()) {
+    void conversationIdsCanOnlyBeReusedByTheUserWhoStartedThem() throws Exception {
+        String ownerName = "chat-user-" + UUID.randomUUID();
+        try (var owner = loggedInAs(ownerName); var sameUserElsewhere = loggedInAs(ownerName); var other = loggedIn()) {
             owner.sendJson("POST", PATH, "{\"message\":\"첫 질문\"}");
             String started = sessionIdOf(RECEIVED.poll(5, TimeUnit.SECONDS));
 
             owner.sendJson("POST", PATH, "{\"message\":\"이어서\",\"session_id\":\"" + started + "\"}");
             assertEquals(started, sessionIdOf(RECEIVED.poll(5, TimeUnit.SECONDS)), "자기 대화는 이어진다");
 
+            // 5일 차: 소유는 로그인 세션이 아니라 사용자 기준이다 (다시 로그인하거나 다른 창에서도 이어 쓴다)
+            sameUserElsewhere.sendJson("POST", PATH, "{\"message\":\"다른 창에서\",\"session_id\":\"" + started + "\"}");
+            assertEquals(started, sessionIdOf(RECEIVED.poll(5, TimeUnit.SECONDS)), "같은 사용자는 다른 로그인 세션에서도 이어 쓴다");
+
             var hijack = other.sendJson("POST", PATH, "{\"message\":\"남의 대화\",\"session_id\":\"" + started + "\"}");
-            String replaced = sessionIdOf(RECEIVED.poll(5, TimeUnit.SECONDS));
-            assertNotEquals(started, replaced, "다른 로그인 세션은 남의 대화 ID를 쓸 수 없다");
+            String forwarded = RECEIVED.poll(5, TimeUnit.SECONDS);
+            String replaced = sessionIdOf(forwarded);
+            assertNotEquals(started, replaced, "다른 사용자는 남의 대화 ID를 쓸 수 없다");
+            assertFalse(forwarded.contains("\"history\""), "남의 대화 내용이 history로 새지 않는다");
             assertTrue(hijack.body().contains(replaced), "새 ID는 session 이벤트로 화면에 전달된다");
+
+            assertEquals(404, other.get(CONVERSATIONS + "/" + started).statusCode(), "남의 대화는 조회할 수 없다");
+            assertEquals(404, other.sendJson("DELETE", CONVERSATIONS + "/" + started, "").statusCode(), "남의 대화는 지울 수 없다");
+            assertEquals(200, owner.get(CONVERSATIONS + "/" + started).statusCode(), "지우려던 시도 뒤에도 주인의 대화는 그대로");
         }
     }
 
+    @Test
+    void questionsAndAnswersAreStoredAndCanBeListedReadAndDeleted() throws Exception {
+        try (var user = loggedIn()) {
+            assertTrue(user.get(CONVERSATIONS).body().contains("\"conversations\":[]"), "처음에는 대화가 없다");
+
+            user.sendJson("POST", PATH, "{\"message\":\"  안전하고   공원 많은 동네 알려줘  \"}");
+            String id = sessionIdOf(RECEIVED.poll(5, TimeUnit.SECONDS));
+
+            var list = user.get(CONVERSATIONS);
+            assertEquals(200, list.statusCode());
+            assertTrue(list.body().contains("\"id\":\"" + id + "\""), list.body());
+            assertTrue(list.body().contains("\"title\":\"안전하고 공원 많은 동네 알려줘\""), "제목은 첫 질문 요약: " + list.body());
+            assertTrue(list.body().contains("\"agent\":\"geo-agent\""), list.body());
+            assertTrue(list.body().contains("\"has_next\":false"), list.body());
+
+            var detail = user.get(CONVERSATIONS + "/" + id);
+            assertEquals(200, detail.statusCode());
+            String body = detail.body();
+            int question = body.indexOf("\"role\":\"user\"");
+            int answer = body.indexOf("\"role\":\"assistant\"");
+            assertTrue(question >= 0 && answer > question, "질문 다음에 답변: " + body);
+            assertTrue(body.contains("\"content\":\"안전하고   공원 많은 동네 알려줘\""), "질문은 앞뒤 공백만 정리해 저장: " + body);
+            assertTrue(body.contains("\"content\":\"Richmond\""), body);
+            assertTrue(body.contains("\"lsoa_codes\":[\"E01003800\"]"), body);
+            assertTrue(body.contains("\"tool_calls\":[{\"name\":\"search_lsoas\""), body);
+            assertTrue(body.contains("\"status\":\"ok\""), body);
+            assertTrue(body.matches("(?s).*\"created_at\":\"\\d{4}-\\d{2}-\\d{2}T.*"), "시각은 ISO-8601 문자열: " + body);
+
+            assertEquals(403, user.sendWithoutCsrf("DELETE", CONVERSATIONS + "/" + id).statusCode(), "삭제는 CSRF 토큰 필요");
+            assertEquals(204, user.sendJson("DELETE", CONVERSATIONS + "/" + id, "").statusCode());
+            assertEquals(404, user.get(CONVERSATIONS + "/" + id).statusCode());
+            assertFalse(user.get(CONVERSATIONS).body().contains(id), "지운 대화는 목록에서 빠진다");
+            assertEquals(404, user.sendJson("DELETE", CONVERSATIONS + "/" + id, "").statusCode());
+
+            user.sendJson("POST", PATH, "{\"message\":\"지운 대화에 이어서\",\"session_id\":\"" + id + "\"}");
+            assertNotEquals(id, sessionIdOf(RECEIVED.poll(5, TimeUnit.SECONDS)), "지운 대화는 이어 쓸 수 없고 새 대화가 된다");
+        }
+    }
+
+    @Test
+    void conversationApisRequireLoginAndValidParameters() throws Exception {
+        try (var anonymous = anonymous(); var user = loggedIn()) {
+            assertEquals(401, anonymous.get(CONVERSATIONS).statusCode());
+            assertEquals(401, anonymous.get(CONVERSATIONS + "/abc").statusCode());
+            assertEquals(400, user.get(CONVERSATIONS + "?size=0").statusCode());
+            assertEquals(400, user.get(CONVERSATIONS + "?size=51").statusCode());
+            assertEquals(400, user.get(CONVERSATIONS + "?page=-1").statusCode());
+            assertEquals(404, user.get(CONVERSATIONS + "/no-such-conversation").statusCode());
+            assertTrue(user.get(CONVERSATIONS + "/no-such-conversation").body().contains("대화를 찾을 수 없습니다."));
+        }
+    }
+
+    @Test
+    void listIsMostRecentFirstAndPaged() throws Exception {
+        try (var user = loggedIn()) {
+            String[] ids = new String[3];
+            for (int i = 0; i < 3; i++) {
+                user.sendJson("POST", PATH, "{\"message\":\"질문 " + i + "\"}");
+                ids[i] = sessionIdOf(RECEIVED.poll(5, TimeUnit.SECONDS));
+                Thread.sleep(5);
+            }
+            // 가장 오래된 대화에 이어 물으면 맨 위로 올라온다
+            user.sendJson("POST", PATH, "{\"message\":\"이어서\",\"session_id\":\"" + ids[0] + "\"}");
+            RECEIVED.poll(5, TimeUnit.SECONDS);
+
+            String first = user.get(CONVERSATIONS + "?size=2").body();
+            assertTrue(first.indexOf(ids[0]) >= 0 && first.indexOf(ids[0]) < first.indexOf(ids[2]), first);
+            assertFalse(first.contains(ids[1]), first);
+            assertTrue(first.contains("\"has_next\":true"), first);
+            String second = user.get(CONVERSATIONS + "?size=2&page=1").body();
+            assertTrue(second.contains(ids[1]) && second.contains("\"has_next\":false"), second);
+        }
+    }
+
+    @Test
+    void followUpQuestionsSendStoredHistoryAndFailuresAreRecorded() throws Exception {
+        try (var user = loggedIn()) {
+            user.sendJson("POST", PATH, "{\"message\":\"첫 질문\"}");
+            String first = RECEIVED.poll(5, TimeUnit.SECONDS);
+            assertFalse(first.contains("\"history\""), "새 대화에는 history를 보내지 않는다");
+            String id = sessionIdOf(first);
+
+            var failed = user.sendJson("POST", PATH, "{\"message\":\"stream-error\",\"session_id\":\"" + id + "\"}");
+            assertTrue(failed.body().contains("event: error"), failed.body());
+            String second = RECEIVED.poll(5, TimeUnit.SECONDS);
+            assertTrue(second.contains("\"history\":[{\"role\":\"user\",\"content\":\"첫 질문\"},{\"role\":\"assistant\",\"content\":\"Richmond\"}]"), second);
+
+            user.sendJson("POST", PATH, "{\"message\":\"세 번째\",\"session_id\":\"" + id + "\"}");
+            String third = RECEIVED.poll(5, TimeUnit.SECONDS);
+            assertTrue(third.contains("\"history\":[{\"role\":\"user\",\"content\":\"첫 질문\"},{\"role\":\"assistant\",\"content\":\"Richmond\"}]"),
+                    "실패한 질문·답은 history에서 빠진다: " + third);
+            assertTrue(third.contains("\"agent\":\"geo-agent\""), "이어 물을 때는 저장된 에이전트를 보낸다: " + third);
+
+            String detail = user.get(CONVERSATIONS + "/" + id).body();
+            assertTrue(detail.contains("\"status\":\"error\""), detail);
+            assertTrue(detail.contains("\"content\":\"OpenAI 장애\""), "error 이벤트의 문구를 실패 답변으로 남긴다: " + detail);
+
+            // 스트림을 열기 전에 실패한 요청(503)은 기록하지 않는다
+            user.sendJson("POST", PATH, "{\"message\":\"no-key\",\"session_id\":\"" + id + "\"}");
+            RECEIVED.poll(5, TimeUnit.SECONDS);
+            assertFalse(user.get(CONVERSATIONS + "/" + id).body().contains("no-key"));
+
+            // done/error 없이 끊긴 스트림도 실패로 남긴다
+            var cut = user.sendJson("POST", PATH, "{\"message\":\"cut-off\",\"session_id\":\"" + id + "\"}");
+            assertFalse(cut.body().contains("event: done"), cut.body());
+            RECEIVED.poll(5, TimeUnit.SECONDS);
+            String afterCut = user.get(CONVERSATIONS + "/" + id).body();
+            assertTrue(afterCut.contains("\"content\":\"cut-off\"") && afterCut.contains("AI 분석 서버와의 연결이 끊겼습니다"), afterCut);
+        }
+    }
     @Test
     void eventsAreFlushedAsSoonAsTheAiServerSendsThem() throws Exception {
         release = new CountDownLatch(1);
@@ -178,8 +329,9 @@ class AgentChatRelayIntegrationTests {
     }
 
     @Test
-    void eachLoginSessionHasItsOwnPerMinuteLimit() throws Exception {
-        try (var busy = loggedIn(); var other = loggedIn()) {
+    void eachUserHasItsOwnPerMinuteLimitAcrossLoginSessions() throws Exception {
+        String busyName = "chat-user-" + UUID.randomUUID();
+        try (var busy = loggedInAs(busyName); var busyElsewhere = loggedInAs(busyName); var other = loggedIn()) {
             for (int i = 0; i < LIMIT; i++) {
                 assertEquals(200, busy.sendJson("POST", PATH, "{\"message\":\"질문 " + i + "\"}").statusCode());
             }
@@ -189,6 +341,8 @@ class AgentChatRelayIntegrationTests {
             assertTrue(retryAfter >= 1 && retryAfter <= 60, String.valueOf(retryAfter));
             assertTrue(limited.body().contains("질문이 너무 많아요"), limited.body());
             assertEquals(LIMIT, RECEIVED.size(), "한도를 넘은 요청은 AI 서버로 가지 않는다");
+            assertEquals(429, busyElsewhere.sendJson("POST", PATH, "{\"message\":\"다시 로그인해도\"}").statusCode(),
+                    "5일 차: 한도는 로그인 세션이 아니라 사용자 기준");
 
             assertEquals(200, other.sendJson("POST", PATH, "{\"message\":\"다른 사용자\"}").statusCode());
         }
@@ -202,7 +356,7 @@ class AgentChatRelayIntegrationTests {
                 + "event: tool_end\ndata: {\"id\": \"call_1\", \"name\": \"search_lsoas\", \"ok\": true, \"summary\": \"LSOA 2곳 찾음\"}\n\n"
                 + "event: token\ndata: {\"text\": \"Richmond\"}\n\n"
                 + "event: done\ndata: {\"session_id\": \"" + sessionId + "\", \"agent\": \"geo-agent\", \"answer\": \"Richmond\", "
-                + "\"lsoa_codes\": [\"E01003800\"], \"boroughs\": [], \"tool_calls\": []}\n\n";
+                + "\"lsoa_codes\": [\"E01003800\"], \"boroughs\": [], \"tool_calls\": [{\"name\": \"search_lsoas\", \"args\": {\"limit\": 2}}]}\n\n";
     }
 
     private static HttpServer startFakeAiServer() {
@@ -241,7 +395,12 @@ class AgentChatRelayIntegrationTests {
             exchange.sendResponseHeaders(200, 0);
             OutputStream out = exchange.getResponseBody();
             String stream = sampleStream(sessionId);
-            if (body.contains("\"slow\"")) {
+            if (body.contains("stream-error")) {
+                out.write(("event: session\ndata: {\"session_id\": \"" + sessionId + "\", \"agent\": \"geo-agent\"}\n\n"
+                        + "event: error\ndata: {\"message\": \"OpenAI 장애\"}\n\n").getBytes(StandardCharsets.UTF_8));
+            } else if (body.contains("cut-off")) {
+                out.write(stream.substring(0, stream.indexOf("event: done")).getBytes(StandardCharsets.UTF_8));
+            } else if (body.contains("\"slow\"")) {
                 int firstEnd = stream.indexOf("\n\n") + 2;
                 out.write(stream.substring(0, firstEnd).getBytes(StandardCharsets.UTF_8));
                 out.flush();
