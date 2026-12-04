@@ -3,6 +3,7 @@ name: safety-agent
 display_name: 치안 에이전트
 role: 런던 자치구·동네 치안 분석 전문가
 language: ko
+reasoning_effort: low               # 9일 차: 도구 고르기·짧은 답에는 낮은 추론으로 충분(기본 medium은 단계마다 10~30초)
 max_tool_calls: 5                   # 혼자 쓸 때의 한도. 오케스트레이터 아래에서는 나눠 받은 예산(tool_budget)이 더 작으면 그 값
 
 tools:

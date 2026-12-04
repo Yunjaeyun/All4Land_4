@@ -24,6 +24,7 @@ from typing import Any
 
 from langchain_core.messages import AIMessage
 
+from geoagent import timing
 from geoagent.graph import turn_input
 from geoagent.runtime import run_config
 from geoagent.schemas import chat_response, message_text
@@ -44,15 +45,23 @@ async def chat_events(
 
     final_state: dict[str, Any] | None = None
     config = run_config(agent, session_id)
+    started, first_token, route = timing.now(), None, "agent"
     try:
         turn = await turn_input(graph, config, message, history)
         async for mode, chunk in graph.astream(turn, config, stream_mode=STREAM_MODES):
             if mode == "custom":
                 if isinstance(chunk, dict) and "event" in chunk:
+                    if chunk["event"] == "route":  # 9일 차: 오케스트레이터가 고른 경로. 로그에만 쓰고 내보내지 않는다
+                        route = str(chunk["data"].get("route") or route)
+                        continue
+                    if chunk["event"] == "token" and first_token is None:
+                        first_token = timing.now()
                     yield chunk["event"], chunk["data"]
             elif mode == "messages":
                 text = _answer_token(*chunk)
                 if text:
+                    if first_token is None:
+                        first_token = timing.now()
                     yield "token", {"text": text}
             elif mode == "values":
                 final_state = chunk
@@ -60,6 +69,8 @@ async def chat_events(
         logger.exception("chat stream failed (agent=%s, session=%s)", agent, session_id)
         yield "error", {"message": f"답변을 만드는 중 오류가 발생했습니다 ({type(exc).__name__}). 잠시 후 다시 시도해 주세요."}
         return
+    finally:
+        timing.log_stream(agent, route, started, first_token)
 
     if final_state is None:
         yield "error", {"message": "에이전트가 아무 결과도 내지 않았습니다."}

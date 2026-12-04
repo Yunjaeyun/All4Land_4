@@ -152,6 +152,18 @@ session
   `delegation_limit_reached`(위임 한도), `tool_limit_reached`(도구 예산 소진). 거절된 위임은 `agent_start` 바로 뒤에 `agent_end(ok=false)`가 온다.
 - `agent_end.summary`: 성공이면 `"도구 2번 사용 · 지도 강조 3곳"`, 실패면 `"에이전트 실행 오류"` 같은 짧은 문구.
 
+**빠른 경로 (9일 차)**: 질문이 한 분야 키워드(`agents/orchestrator/agent.yaml`의 `fast_routes`)에만 걸리면 오케스트레이터 LLM(위임 결정·통합)을
+부르지 않고 그 전문 에이전트가 바로 답한다. 이벤트 모양은 같고 순서만 이렇게 다르다:
+
+```
+session → agent_start(id="fast-…") → 그 에이전트의 tool_start/tool_end → token × N(그 에이전트의 답) → agent_end → done | error
+```
+
+- `agent_start.id`가 `fast-`로 시작하면 빠른 경로다(화면은 이 값으로 예상 시간 기록을 나눈다). `task`는 질문 그대로.
+- 위 규칙 중 "모든 `agent_end` 뒤에 `token`"만 다르다: 빠른 경로에서는 `token`이 `agent_end`보다 **먼저** 온다(답을 다 쓴 뒤에 `agent_end`).
+- 빠른 경로의 전문 에이전트가 토큰을 보내기 전에 실패하면 `agent_end(ok=false)` 뒤에 보통 경로(오케스트레이터)로 이어간다.
+- 두 분야에 걸리거나 아무 키워드에도 안 걸리는 질문은 위의 보통 경로. AI 서버 `GEOAGENT_FAST_PATH=false`로 끌 수 있다.
+
 한도 (`agents/orchestrator/agent.yaml`): 위임 깊이 1(전문 에이전트는 다시 위임하지 못함), 라운드 `max_rounds` 2, 위임 총횟수 `max_delegations` 4,
 전문 에이전트들의 도구 호출 합계 `max_tool_calls` 10(위임마다 남은 예산을 나눠 줌 — 둘이면 5회씩). 한도에 닿으면 오케스트레이터는 지금까지의 결과로 답한다.
 
@@ -323,7 +335,7 @@ async function streamChat({ message, sessionId, agent }, handlers) {
 | `tool_end` | 같은 (`agent`,) `id`의 줄을 ✓ `summary` 또는 ⚠ `summary`로 바꿈 |
 | `agent_start` | (6일 차) 위임 줄 추가: "치안 에이전트 · 맡은 일" + 스피너. 그때까지 받은 `token`은 비운다 |
 | `agent_end` | (6일 차) 같은 `id`의 위임 줄을 "✓ 치안 에이전트 완료 — summary" 또는 "⚠ 숙소 에이전트 — summary"로 바꿈 |
-| `token` | 답변 말풍선에 `text` 이어 붙임 |
+| `token` | 답변 말풍선에 `text` 이어 붙임. (9일 차) 첫 `token`이 오면 로딩 표시(핀이 + 단계 + 예상 남은 시간)를 없애고, 보낸 뒤 첫 글자까지 걸린 시간을 브라우저 기록(localStorage `geoagent.recentDurations`)에 더한다 |
 | `done` | 말풍선을 `answer`로 확정, `lsoa_codes`·`boroughs`로 지도 강조, 입력창 다시 활성화 |
 | `error` | 말풍선에 `message` 표시, 입력창 다시 활성화 |
 

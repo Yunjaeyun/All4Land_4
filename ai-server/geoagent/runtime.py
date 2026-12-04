@@ -54,7 +54,7 @@ def run_config(agent: str, session_id: str) -> dict[str, Any]:
 
 
 def make_graph_factory(
-    registry: AgentRegistry, tools: list[Any], llm_for: LlmFactory, checkpointer: Any
+    registry: AgentRegistry, tools: list[Any], llm_for: LlmFactory, checkpointer: Any, fast_path: bool = False
 ) -> GraphFactory:
     """정의 → 그래프. 오케스트레이터면 전문 에이전트 실행기(기억 없음, 이름별 캐시)를 레지스트리에서 찾아 연결한다."""
     specialists: dict[str, Any] = {}
@@ -66,7 +66,9 @@ def make_graph_factory(
 
     def factory(spec: AgentSpec) -> Any:
         if spec.is_orchestrator:
-            return build_orchestrator_graph(llm_for(spec), spec, registry, specialist_graph, checkpointer=checkpointer)
+            return build_orchestrator_graph(
+                llm_for(spec), spec, registry, specialist_graph, checkpointer=checkpointer, fast_path=fast_path
+            )
         return build_graph(llm_for(spec), tools, spec, checkpointer=checkpointer)
 
     return factory
@@ -84,11 +86,18 @@ def build_default_runtime(settings: Settings) -> AgentRuntime:
 
         if not settings.has_openai_key:
             raise RuntimeError("OPENAI_API_KEY가 설정되지 않았습니다. 저장소 루트 .env 또는 환경변수에 넣으세요.")
+        options: dict[str, Any] = {}
+        effort = spec.reasoning_effort or settings.openai_reasoning_effort
+        if effort:
+            options["reasoning_effort"] = effort
         return ChatOpenAI(
             model=spec.model or settings.openai_model,
             api_key=settings.openai_api_key,
             timeout=60,
             max_retries=2,
+            stream_usage=True,  # 9일 차: 스트리밍 중에도 토큰 사용량(추론 토큰 포함)을 받아 timing 로그에 쓴다
+            **options,
         )
 
-    return AgentRuntime(registry, make_graph_factory(registry, tools, llm_for, checkpointer), settings.default_agent)
+    factory = make_graph_factory(registry, tools, llm_for, checkpointer, fast_path=settings.geoagent_fast_path)
+    return AgentRuntime(registry, factory, settings.default_agent)

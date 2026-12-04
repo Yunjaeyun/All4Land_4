@@ -33,6 +33,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
 from pydantic import ValidationError
 
+from geoagent import timing
 from geoagent.agent_spec import AgentSpec
 from geoagent.tool_results import collect_highlights, summarize_tool_result
 
@@ -111,10 +112,12 @@ def build_graph(
 
     async def agent(state: AgentState) -> dict[str, Any]:
         messages = [system, *state["messages"]]
+        started = timing.now()
         if state.get("tool_call_count", 0) >= limit_of(state):
             response = await llm.ainvoke([*messages, SystemMessage(content=LIMIT_REACHED_NOTE)])
         else:
             response = await llm_with_tools.ainvoke(messages)
+        timing.log_llm(spec.name, "step", started, response)
         return {"messages": [response]}
 
     async def run_tools(state: AgentState) -> dict[str, Any]:
@@ -142,7 +145,9 @@ def build_graph(
             else:
                 used += 1
                 records.append({"name": name, "args": args})
+                started = timing.now()
                 content = await _invoke_tool(tools_by_name[name], args)
+                timing.log_tool(spec.name, name, started, '"ok": false' not in content[:40])
                 collect_highlights(name, args, content, lsoa_codes, boroughs)
             emit({"event": "tool_end", "data": {"id": call_id, "name": name, **summarize_tool_result(name, content)}})
             results.append(ToolMessage(content=content, tool_call_id=call_id, name=name))

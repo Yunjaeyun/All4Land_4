@@ -133,7 +133,7 @@ def spatial_client(handler=spring_handler):
     return SpatialApiClient("http://spring.test", transport=httpx.MockTransport(handler))
 
 
-def make_runtime(llms, handler=spring_handler, agents_dir=None, default_agent="geo-agent"):
+def make_runtime(llms, handler=spring_handler, agents_dir=None, default_agent="geo-agent", fast_path=False):
     """실제 agents/ 정의 + 가짜 Spring + 에이전트별 가짜 LLM으로 AgentRuntime을 만든다.
 
     llms: {에이전트 이름: 가짜 LLM} 또는 가짜 LLM 하나(모든 에이전트에 사용).
@@ -154,5 +154,5 @@ def make_runtime(llms, handler=spring_handler, agents_dir=None, default_agent="g
     def llm_for(spec):
         return llms[spec.name] if isinstance(llms, dict) else llms
 
-    factory = make_graph_factory(registry, tools, llm_for, InMemorySaver())
+    factory = make_graph_factory(registry, tools, llm_for, InMemorySaver(), fast_path=fast_path)
     return AgentRuntime(registry, factory, default_agent), client

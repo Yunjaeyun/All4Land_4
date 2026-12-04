@@ -39,6 +39,7 @@ def create_app(runtime: AgentRuntime | None = None, settings: Settings | None = 
     """runtime을 주면 그대로 쓰고(테스트), 없으면 설정으로 만든다(레지스트리는 이때 검증)."""
     s = settings or get_settings()
     rt = runtime or build_default_runtime(s)
+    enable_timing_log()
 
     app = FastAPI(title="GeoAgent AI Server", version="0.3.0")
     install_internal_token_check(app, s.internal_token)
@@ -89,6 +90,18 @@ def create_app(runtime: AgentRuntime | None = None, settings: Settings | None = 
         )
 
     return app
+
+
+def enable_timing_log() -> None:
+    """9일 차: `geoagent.timing`(단계별 시간) INFO 로그를 uvicorn 로그와 같은 곳(stderr)에 쓴다.
+    uvicorn은 자기 로거만 설정하므로, 따로 핸들러를 붙이지 않으면 루트 기본값(WARNING)에 막혀 보이지 않는다."""
+    timing_logger = logging.getLogger("geoagent.timing")
+    timing_logger.setLevel(logging.INFO)
+    if not timing_logger.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+        timing_logger.addHandler(handler)
+        timing_logger.propagate = False
 
 
 def install_internal_token_check(app: FastAPI, token: str | None) -> None:

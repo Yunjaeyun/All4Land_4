@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     openai_api_key: SecretStr | None = None
     # 저렴한 범용 모델. 바꾸려면 OPENAI_MODEL 환경변수를 지정한다.
     openai_model: str = "gpt-5-mini"
+    # 9일 차: 에이전트 정의(agent.yaml)에 reasoning_effort가 없을 때 쓰는 값. 비우면 모델 기본값(gpt-5-mini는 medium).
+    openai_reasoning_effort: str | None = None
     spatial_api_base_url: str = "http://localhost:8080"
     spatial_api_timeout_seconds: float = 10.0
     # 에이전트 정의 폴더들(agents/<name>/agent.yaml + SOUL.md)이 있는 곳과 /chat의 기본 에이전트
@@ -37,6 +39,9 @@ class Settings(BaseSettings):
     # 7일 차: Spring ↔ AI 서버 내부 토큰. Spring이 X-Internal-Token 헤더로 보내고 AI 서버가 검사한다(/health 제외).
     # 비어 있으면 검사하지 않는다(로컬 개발 편의). 시작할 때 경고 로그를 남긴다. 운영에서는 반드시 채운다.
     geoagent_internal_token: SecretStr | None = None
+    # 9일 차: 한 분야만 묻는 질문은 오케스트레이터 LLM을 건너뛰고 전문 에이전트가 바로 답한다(agents/orchestrator/agent.yaml의
+    # fast_routes). 끄려면 GEOAGENT_FAST_PATH=false — 모든 질문이 6일 차처럼 위임 결정 → 전문 에이전트 → 통합을 거친다.
+    geoagent_fast_path: bool = True
 
     @property
     def internal_token(self) -> str | None:

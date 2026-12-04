@@ -30,6 +30,8 @@ REQUIRED_KEYS = ("name", "display_name", "role")
 REQUIRED_SOUL_SECTIONS = ("## How I work", "## Never")
 NAME_PATTERN = re.compile(r"^[a-z][a-z0-9-]*$")
 DEFAULT_TOOL_LABEL = "도구 실행 중"
+# 9일 차: OpenAI 추론 모델(gpt-5 계열)의 reasoning_effort. 낮을수록 빠르고 싸다.
+REASONING_EFFORTS = ("minimal", "low", "medium", "high")
 
 
 @dataclass(frozen=True)
@@ -42,11 +44,15 @@ class AgentSpec:
     tool_labels: dict[str, str] = field(default_factory=dict)
     max_tool_calls: int = 8
     model: str | None = None
+    reasoning_effort: str | None = None  # 9일 차: 없으면 OPENAI_REASONING_EFFORT, 그것도 없으면 모델 기본값
     language: str = "ko"
     # 오케스트레이터 전용 (6일 차). 비어 있으면 도구를 직접 쓰는 일반(전문) 에이전트다.
     delegates: list[str] = field(default_factory=list)
     max_delegations: int = 4
     max_rounds: int = 2
+    # 9일 차: 빠른 경로 규칙 {전문 에이전트: [키워드, ...]}. 질문이 한 에이전트의 키워드에만 걸리면
+    # 오케스트레이터 LLM(위임 결정·통합)을 건너뛰고 그 에이전트가 바로 답한다. 둘 다 걸리거나 아무것도 안 걸리면 보통 경로.
+    fast_routes: dict[str, list[str]] = field(default_factory=dict)
 
     @property
     def is_orchestrator(self) -> bool:
@@ -98,10 +104,14 @@ def load_agent_dir(directory: Path, available_tools: list[str] | None = None) ->
         raise AgentSpecError(f"{where}: tools와 delegates를 함께 쓸 수 없습니다. 오케스트레이터는 위임만 합니다.")
     if not has_tools and not has_delegates:
         raise AgentSpecError(f"{where}: {AGENT_FILE}에 필수값 tools(또는 오케스트레이터면 delegates)가 없습니다.")
+    fast_routes: dict[str, list[str]] = {}
     if has_delegates:
         tools, labels = [], {}
         delegates = _parse_delegates(meta["delegates"], name, where)
+        fast_routes = _parse_fast_routes(meta.get("fast_routes"), delegates, where)
     else:
+        if meta.get("fast_routes") is not None:
+            raise AgentSpecError(f"{where}: fast_routes는 오케스트레이터(delegates가 있는 정의)만 쓸 수 있습니다.")
         tools, labels = _parse_tools(meta["tools"], where)
         delegates = []
     if available_tools is not None:
@@ -118,6 +128,9 @@ def load_agent_dir(directory: Path, available_tools: list[str] | None = None) ->
         raise AgentSpecError(f"{where}: {SOUL_FILE}에 필수 섹션 {absent}이(가) 없습니다.")
 
     model = meta.get("model")
+    effort = meta.get("reasoning_effort")
+    if effort is not None and str(effort) not in REASONING_EFFORTS:
+        raise AgentSpecError(f"{where}: reasoning_effort는 {list(REASONING_EFFORTS)} 중 하나여야 합니다.")
     prompt = (
         soul.strip()
         .replace("{name}", name)
@@ -137,10 +150,12 @@ def load_agent_dir(directory: Path, available_tools: list[str] | None = None) ->
         tool_labels=labels,
         max_tool_calls=max_tool_calls,
         model=str(model) if model else None,
+        reasoning_effort=str(effort) if effort is not None else None,
         language=str(meta.get("language", "ko")),
         delegates=delegates,
         max_delegations=max_delegations,
         max_rounds=max_rounds,
+        fast_routes=fast_routes,
     )
 
 
@@ -164,6 +179,22 @@ def _parse_delegates(raw: Any, name: str, where: str) -> list[str]:
     if len(set(delegates)) != len(delegates):
         raise AgentSpecError(f"{where}: delegates에 같은 이름이 두 번 있습니다.")
     return delegates
+
+
+def _parse_fast_routes(raw: Any, delegates: list[str], where: str) -> dict[str, list[str]]:
+    """`fast_routes`: {위임 대상 이름: 키워드 목록}. 없으면 빠른 경로를 쓰지 않는다."""
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise AgentSpecError(f"{where}: fast_routes는 '에이전트 이름: 키워드 목록' 매핑이어야 합니다.")
+    routes: dict[str, list[str]] = {}
+    for agent, words in raw.items():
+        if str(agent) not in delegates:
+            raise AgentSpecError(f"{where}: fast_routes의 '{agent}'는 delegates에 없습니다. 가능한 값: {delegates}")
+        if not isinstance(words, list) or not all(isinstance(w, str) and w.strip() for w in words) or not words:
+            raise AgentSpecError(f"{where}: fast_routes.{agent}는 비어 있지 않은 키워드 목록이어야 합니다.")
+        routes[str(agent)] = [w.strip().lower() for w in words]
+    return routes
 
 
 def _read_yaml(path: Path, where: str) -> dict[str, Any]:

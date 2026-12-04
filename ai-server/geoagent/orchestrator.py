@@ -34,11 +34,12 @@ from __future__ import annotations
 
 import json
 import logging
+import uuid
 from collections.abc import Callable
 from typing import Annotated, Any, Literal, TypedDict
 
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import AIMessage, AnyMessage, SystemMessage, ToolMessage
+from langchain_core.messages import AIMessage, AIMessageChunk, AnyMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.tools import BaseTool, StructuredTool
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.config import get_stream_writer
@@ -47,6 +48,7 @@ from langgraph.graph.message import add_messages
 from langgraph.types import Send
 from pydantic import BaseModel, Field
 
+from geoagent import timing
 from geoagent.agent_spec import AgentSpec
 from geoagent.graph import new_turn_input
 from geoagent.registry import AgentRegistry
@@ -62,6 +64,14 @@ FINAL_NOTE = (
     "위임 한도에 도달했다. 더 이상 delegate_task를 부르지 말고, 지금까지 전문 에이전트가 확인한 결과만으로 "
     "한국어 최종 답변을 써라. 확인하지 못한 부분은 확인하지 못했다고 밝혀라."
 )
+
+DIRECT_NOTE = (
+    "이번 질문은 오케스트레이터를 거치지 않고 네 답이 사용자에게 바로 전해진다. "
+    "한국어로 결론 → 근거(도구로 확인한 수치) → 주의사항 순서로 짧게 쓴다. "
+    "여러 곳을 같은 지표로 비교하면 마크다운 표(첫 줄 열 이름, 둘째 줄 `| --- | --- |` 구분 줄, 한 줄에 한 곳, 열 5개 이하)로 쓴다. "
+    "앞의 대화는 '그 동네' 같은 말이 무엇을 가리키는지 알기 위한 맥락이다. 이번 답의 수치는 도구로 확인한 것만 쓴다."
+)
+DIRECT_HISTORY = 6  # 빠른 경로에서 전문 에이전트에게 맥락으로 넘기는 최근 대화(질문·답) 메시지 수
 
 AGENT_ERROR_SUMMARIES = {
     "unknown_agent": "알 수 없는 에이전트",
@@ -94,6 +104,41 @@ class OrchestratorState(TypedDict, total=False):
     rounds: int
     jobs: list[dict[str, Any]]  # 이번 라운드의 위임(호출 순서). 거절된 것은 error가 있다
     results: Annotated[list[dict[str, Any]], _results]  # 이번 라운드의 전문 에이전트 결과(완료 순서)
+    # 9일 차: 빠른 경로로 바로 답할 전문 에이전트(없으면 보통 경로)와 그 실행이 답을 냈는지
+    fast_agent: str | None
+    fast_answered: bool
+
+
+def _text(message: Any) -> str:
+    """사용자 질문·AI 답 모두의 텍스트 (schemas.message_text는 AIMessage만 본다)."""
+    if isinstance(message, AIMessage):
+        return message_text(message)
+    content = getattr(message, "content", "")
+    if isinstance(content, str):
+        return content
+    return "".join(b.get("text", "") for b in content if isinstance(b, dict) and b.get("type", "text") == "text")
+
+
+def pick_fast_agent(question: str, routes: dict[str, list[str]]) -> str | None:
+    """질문이 **한** 전문 에이전트의 키워드에만 걸리면 그 이름, 아니면 None(보통 경로).
+
+    둘 다 걸리는 질문("안전한 동네의 숙소")은 앞 결과가 필요하거나 합쳐야 하므로 오케스트레이터가 맡는다.
+    아무것도 안 걸리는 질문(인사, 서비스 설명)도 오케스트레이터가 바로 짧게 답한다.
+    """
+    text = question.lower()
+    hits = [agent for agent, words in routes.items() if any(word in text for word in words)]
+    return hits[0] if len(hits) == 1 else None
+
+
+def recent_dialogue(messages: list[AnyMessage], limit: int = DIRECT_HISTORY) -> list[AnyMessage]:
+    """이전 대화에서 사용자 질문과 최종 답(도구 호출이 없는 AIMessage)만 골라 최근 `limit`개."""
+    kept: list[AnyMessage] = []
+    for message in messages:
+        if isinstance(message, HumanMessage):
+            kept.append(HumanMessage(content=_text(message)))
+        elif isinstance(message, AIMessage) and not message.tool_calls and message_text(message):
+            kept.append(AIMessage(content=message_text(message)))
+    return kept[-limit:] if limit else []
 
 
 def describe_delegates(members: list[AgentSpec]) -> str:
@@ -139,10 +184,13 @@ def build_orchestrator_graph(
     registry: AgentRegistry,
     specialist_graph: SpecialistGraph,
     checkpointer: BaseCheckpointSaver | None = None,
+    fast_path: bool = False,
 ):
-    """spec: 오케스트레이터 정의. specialist_graph: 전문 에이전트 정의 → 실행 그래프(캐시는 호출 쪽이 맡는다)."""
+    """spec: 오케스트레이터 정의. specialist_graph: 전문 에이전트 정의 → 실행 그래프(캐시는 호출 쪽이 맡는다).
+    fast_path(9일 차): True면 정의의 `fast_routes`로 한 분야 질문을 전문 에이전트에게 바로 보낸다."""
     members = [registry.get(name) for name in spec.delegates]
     members_by_name = {m.name: m for m in members}
+    routes = spec.fast_routes if fast_path else {}
     system = SystemMessage(content=spec.system_prompt.replace("{delegates}", describe_delegates(members)))
     llm_with_delegate = llm.bind_tools([make_delegate_tool(members)])
 
@@ -156,15 +204,71 @@ def build_orchestrator_graph(
     # ---- 노드 -------------------------------------------------------------------
 
     async def start_turn(state: OrchestratorState) -> dict[str, Any]:
-        """질문마다 위임 관리 값을 비운다(체크포인터에 지난 질문의 값이 남아 있으므로)."""
-        return {"delegation_count": 0, "rounds": 0, "jobs": [], "results": None}
+        """질문마다 위임 관리 값을 비우고(체크포인터에 지난 질문의 값이 남아 있으므로) 경로를 고른다."""
+        question = state["messages"][-1]
+        agent = pick_fast_agent(_text(question), routes) if isinstance(question, HumanMessage) else None
+        get_stream_writer()({"event": "route", "data": {"route": "fast" if agent else "orchestrator", "agent": agent}})
+        return {"delegation_count": 0, "rounds": 0, "jobs": [], "results": None, "fast_agent": agent, "fast_answered": False}
+
+    async def direct(state: OrchestratorState) -> dict[str, Any]:
+        """9일 차 빠른 경로: 고른 전문 에이전트 하나가 질문에 바로 답한다. 오케스트레이터 LLM은 부르지 않는다.
+
+        화면은 보통 경로와 같은 모양이다: `agent_start` → 그 에이전트의 tool_* → `token`* → `agent_end`.
+        전문 에이전트는 대화 기억이 없으므로 최근 질문·답(DIRECT_HISTORY개)을 맥락으로 함께 넘긴다.
+        답을 내지 못하고 실패하면(토큰을 보내기 전) 보통 경로(오케스트레이터)로 넘어간다.
+        """
+        member = members_by_name[state["fast_agent"]]
+        emit = get_stream_writer()
+        question = state["messages"][-1]
+        job_id = f"fast-{uuid.uuid4().hex[:8]}"
+        emit({"event": "agent_start", "data": {
+            "id": job_id, "agent": member.name, "display_name": member.display_name, "task": _text(question),
+        }})
+        turn = {
+            **new_turn_input(_text(question)),
+            "tool_budget": min(member.max_tool_calls, spec.max_tool_calls),
+        }
+        turn["messages"] = [SystemMessage(content=DIRECT_NOTE), *recent_dialogue(state["messages"][:-1]), *turn["messages"]]
+        final, failure, streamed = await run_specialist(member, turn, stream_answer=True)
+
+        messages = final.get("messages") or []
+        answer = message_text(messages[-1]) if messages and failure is None else ""
+        records = [{**record, "agent": member.name} for record in final.get("tool_calls", [])]
+        used = final.get("tool_call_count", 0)
+        if failure is not None and not streamed:
+            emit({"event": "agent_end", "data": {
+                "id": job_id, "agent": member.name, "display_name": member.display_name,
+                "ok": False, "error": "agent_error", "summary": AGENT_ERROR_SUMMARIES["agent_error"],
+            }})
+            # 실행된 도구 기록은 남기고 보통 경로로. 오케스트레이터가 이 에이전트를 다시 부를 수 있도록 위임 횟수는 쓰지 않는다
+            return {"tool_calls": records, "tool_call_count": used, "fast_answered": False}
+        if not answer:  # 토큰을 보내다 끊긴 경우: 지금까지 보낸 글이 답이다
+            answer = "답을 끝까지 만들지 못했습니다. 잠시 후 다시 질문해 주세요."
+            emit({"event": "token", "data": {"text": "\n\n" + answer}})
+        lsoa_codes, boroughs = list(final.get("lsoa_codes", [])), list(final.get("boroughs", []))
+        highlighted = len(lsoa_codes) + len(boroughs)
+        emit({"event": "agent_end", "data": {
+            "id": job_id, "agent": member.name, "display_name": member.display_name, "ok": True,
+            "summary": f"도구 {used}번 사용" + (f" · 지도 강조 {highlighted}곳" if highlighted else ""),
+        }})
+        return {
+            "messages": [AIMessage(content=answer)],
+            "tool_calls": records,
+            "tool_call_count": used,
+            "lsoa_codes": lsoa_codes,
+            "boroughs": boroughs,
+            "fast_answered": True,
+        }
 
     async def orchestrator(state: OrchestratorState) -> dict[str, Any]:
         messages = [system, *state["messages"]]
+        started = timing.now()
         if can_delegate(state):
             response = await llm_with_delegate.ainvoke(messages)
         else:
             response = await llm.ainvoke([*messages, SystemMessage(content=FINAL_NOTE)])
+        phase = "decide" if isinstance(response, AIMessage) and response.tool_calls else "answer"
+        timing.log_llm(spec.name, phase, started, response)
         return {"messages": [response]}
 
     async def dispatch(state: OrchestratorState) -> dict[str, Any]:
@@ -223,25 +327,45 @@ def build_orchestrator_graph(
                 }})
         return {"jobs": jobs, "results": None, "delegation_count": count, "rounds": rounds + 1}
 
-    async def specialist(job: dict[str, Any]) -> dict[str, Any]:
-        """전문 에이전트 하나를 실행한다 (`Send`로 받은 위임 하나가 입력)."""
-        member = members_by_name[job["agent"]]
+    async def run_specialist(
+        member: AgentSpec, turn: dict[str, Any], stream_answer: bool = False
+    ) -> tuple[dict[str, Any], Exception | None, bool]:
+        """전문 에이전트 그래프를 실행하며 그 안의 tool_* 이벤트에 `agent`를 붙여 다시 쓴다.
+        stream_answer(빠른 경로): 그 에이전트가 쓰는 최종 답 토큰도 `token` 이벤트로 바로 흘려보낸다.
+        돌려주는 값: (마지막 상태, 예외 또는 None, 토큰을 하나라도 보냈는지)."""
         emit = get_stream_writer()
         final: dict[str, Any] = {}
         failure: Exception | None = None
-        turn = {**new_turn_input(job["task"]), "tool_budget": job["budget"]}
+        streamed = False
+        modes = ["custom", "messages", "values"] if stream_answer else ["custom", "values"]
+        started = timing.now()
         try:
             graph = specialist_graph(member)
-            async for mode, chunk in graph.astream(
-                turn, {"recursion_limit": SPECIALIST_RECURSION_LIMIT}, stream_mode=["custom", "values"]
-            ):
+            async for mode, chunk in graph.astream(turn, {"recursion_limit": SPECIALIST_RECURSION_LIMIT}, stream_mode=modes):
                 if mode == "custom" and isinstance(chunk, dict) and "event" in chunk:
                     emit({"event": chunk["event"], "data": {**chunk["data"], "agent": member.name}})
+                elif mode == "messages":
+                    text = _answer_chunk(*chunk)
+                    if text:
+                        streamed = True
+                        emit({"event": "token", "data": {"text": text}})
                 elif mode == "values":
                     final = chunk
         except Exception as exc:  # noqa: BLE001 - 한 에이전트의 실패가 전체 답을 막지 않게 한다
             logger.exception("specialist %s failed", member.name)
             failure = exc
+        timing.log_specialist(
+            member.name, started,
+            sum(1 for m in final.get("messages") or [] if isinstance(m, AIMessage)), final.get("tool_call_count", 0),
+        )
+        return final, failure, streamed
+
+    async def specialist(job: dict[str, Any]) -> dict[str, Any]:
+        """전문 에이전트 하나를 실행한다 (`Send`로 받은 위임 하나가 입력)."""
+        member = members_by_name[job["agent"]]
+        emit = get_stream_writer()
+        turn = {**new_turn_input(job["task"]), "tool_budget": job["budget"]}
+        final, failure, _ = await run_specialist(member, turn)
 
         records = [{**record, "agent": member.name} for record in final.get("tool_calls", [])]
         result: dict[str, Any] = {
@@ -322,6 +446,12 @@ def build_orchestrator_graph(
 
     # ---- 분기 -------------------------------------------------------------------
 
+    def route_after_start(state: OrchestratorState) -> str:
+        return "direct" if state.get("fast_agent") else "orchestrator"
+
+    def route_after_direct(state: OrchestratorState) -> str:
+        return END if state.get("fast_answered") else "orchestrator"
+
     def route_after_orchestrator(state: OrchestratorState) -> str:
         last = state["messages"][-1]
         if isinstance(last, AIMessage) and last.tool_calls:
@@ -338,17 +468,28 @@ def build_orchestrator_graph(
 
     graph = StateGraph(OrchestratorState)
     graph.add_node("start_turn", start_turn)
+    graph.add_node("direct", direct)
     graph.add_node("orchestrator", orchestrator)
     graph.add_node("dispatch", dispatch)
     graph.add_node("specialist", specialist)
     graph.add_node("merge", merge)
     graph.add_edge(START, "start_turn")
-    graph.add_edge("start_turn", "orchestrator")
+    graph.add_conditional_edges("start_turn", route_after_start, {"direct": "direct", "orchestrator": "orchestrator"})
+    graph.add_conditional_edges("direct", route_after_direct, {END: END, "orchestrator": "orchestrator"})
     graph.add_conditional_edges("orchestrator", route_after_orchestrator, {"dispatch": "dispatch", END: END})
     graph.add_conditional_edges("dispatch", fan_out, ["specialist", "merge"])
     graph.add_edge("specialist", "merge")
     graph.add_edge("merge", "orchestrator")
     return graph.compile(checkpointer=checkpointer)
+
+
+def _answer_chunk(message: Any, metadata: dict[str, Any]) -> str:
+    """빠른 경로: 전문 에이전트 그래프의 agent 노드가 쓰는 답 텍스트 조각만. 도구 호출 조각·도구 결과는 버린다."""
+    if metadata.get("langgraph_node") != "agent" or not isinstance(message, (AIMessage, AIMessageChunk)):
+        return ""
+    if message.tool_calls or getattr(message, "tool_call_chunks", None):
+        return ""
+    return message_text(message)
 
 
 def _add(target: list[str], value: Any) -> None:
