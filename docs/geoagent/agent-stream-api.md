@@ -7,6 +7,8 @@ AI 서버(`ai-server/`, FastAPI) 기본 주소는 `http://localhost:8000`이다.
 > 5일 차: 요청에 선택 필드 `history` 추가(2장), Spring 대화 기록 API 추가(6장).
 > 6일 차: 기본 에이전트가 **오케스트레이터**(`orchestrator`)로 바뀌었다. SSE에 `agent_start`/`agent_end` 이벤트, `tool_start`/`tool_end`와
 > `tool_calls` 항목에 선택 필드 `agent`가 추가됐다(4장 "오케스트레이터 이벤트"). 모두 **추가만** 했으므로 기존 화면은 그대로 동작한다.
+> 7일 차: AI 서버에 **내부 토큰**(`X-Internal-Token`, `/health` 제외)이 생겼다(4장 "스트림 시작 전 오류"). Spring 중계에 **스트림 전체 제한 시간**(기본 120초)이 생겨,
+> 넘으면 `error` 이벤트로 끝난다. 화면 쪽 형식 변화는 없다.
 
 ## 한눈에 보기
 
@@ -200,6 +202,10 @@ data: {"session_id": "9b2e4c…", "agent": "orchestrator", "answer": "…", "lso
 | 422 | `message`가 비었거나 2000자 초과 | FastAPI 검증 오류 |
 | 404 | 없는 `agent` | `{"detail": "알 수 없는 에이전트: 'x'. 가능한 값: ['geo-agent']"}` |
 | 503 | 서버에 OpenAI 키가 없음 | `{"detail": "OPENAI_API_KEY가 설정되지 않았습니다…"}` |
+| 401 | (7일 차) `GEOAGENT_INTERNAL_TOKEN`이 설정돼 있는데 `X-Internal-Token` 헤더가 없거나 다름. `/health`만 예외 | `{"detail": "내부 토큰이 없거나 올바르지 않습니다."}` |
+
+내부 토큰: AI 서버와 Spring이 같은 `GEOAGENT_INTERNAL_TOKEN` 값을 읽는다. Spring 중계는 매 요청에 `X-Internal-Token: <값>`을 붙인다.
+값이 비어 있으면 AI 서버는 검사하지 않고 시작할 때 경고 로그를 남긴다(로컬 개발용). curl로 직접 시험할 때 토큰을 켜 두었다면 `-H "X-Internal-Token: …"`를 붙인다.
 
 ### 예시 스트림
 
@@ -264,11 +270,14 @@ data: {"message": "답변을 만드는 중 오류가 발생했습니다 (APIConn
 > | 403 | CSRF 헤더 없음 (`csrf.js`의 `csrfHeaders()`를 붙인다) | 없음 |
 > | 400 | `message` 공백·2000자 초과, `session_id`·`agent` 형식 오류 (AI 서버까지 가지 않음) | `{"message": "…"}` |
 > | 429 | 사용자당 분당 호출 수 초과 (`geoagent.chat.requests-per-minute`, 기본 10) 또는 하루 질문 수 초과 (`requests-per-day`, 기본 100, 서울 자정 기준. 5일 차) + `Retry-After` 헤더(초) | `{"message": "…"}` |
-> | 502 | AI 서버 연결 실패, 또는 JSON이 아닌 AI 서버 오류 | `{"message": "…"}` |
+> | 502 | AI 서버 연결 실패, JSON이 아닌 AI 서버 오류, 또는 (7일 차) AI 서버가 내부 토큰을 거부(401/403) — 화면이 "로그인 필요"로 오해하지 않게 502 "AI 분석 서버 설정 오류"로 바꾼다 | `{"message": "…"}` |
 > | 404 / 422 / 503 | AI 서버 오류를 상태·본문 그대로 전달 | `{"detail": …}` |
 >
 > - `session_id`는 **그 사용자의 저장된 대화만** 이어 쓸 수 있다 (5일 차부터 DB 기준. 4일 차는 로그인 세션 기준). 남의 ID·지운 대화·모르는 값을 보내면 Spring이 새 ID로 바꾸고, 새 ID는 `session` 이벤트로 온다.
 > - Spring은 중계하면서 질문(스트림 시작 때)과 답변(`done`)을 저장한다. `error`나 연결 끊김으로 끝나면 답변 대신 실패 행(`status: "error"`)을 남긴다. 스트림을 열기 전 실패(400/404/422/429/502/503)는 저장하지 않는다. 자세한 내용은 6장과 `day5-work-log.md`.
+> - (7일 차) **스트림 전체 제한 시간** `geoagent.chat.stream-timeout`(기본 120초, 환경변수 `GEOAGENT_CHAT_STREAM_TIMEOUT`): 스트림이 열린 뒤 이 시간 안에 `done`/`error`가 없으면 Spring이 AI 서버 연결을 닫고
+>   `event: error` / `data: {"message": "답변이 너무 오래 걸려 중단했습니다. 질문을 나누어 다시 시도해 주세요."}`로 끝낸다. 기록에는 질문 + 실패 답변(`status: "error"`)이 남는다.
+>   (`response-timeout` 30초는 응답 헤더까지의 시간이라 헤더를 보낸 뒤 멈춘 스트림은 못 끊었다.)
 > - 실제 화면 코드: `src/main/resources/static/js/agent-chat/stream.js` (아래 예시보다 꼼꼼한 SSE 해석기).
 
 브라우저 `EventSource`는 GET만 되므로 **`fetch` + `ReadableStream`**으로 읽는다. (아래는 AI 서버 직접 호출 예시)
@@ -327,7 +336,7 @@ CORS: AI 서버에는 CORS 설정이 없다. 4일 차에 Spring 중계로 정해
   "agents": ["accommodation-agent", "geo-agent", "orchestrator", "safety-agent"] }
 ```
 
-키 값은 절대 내보내지 않는다.
+키 값은 절대 내보내지 않는다. (7일 차) 내부 토큰 검사에서 빠져 있어 컨테이너 헬스체크가 토큰 없이 부른다. 토큰 값·설정 여부도 내보내지 않는다.
 
 ## 6. 대화 기록 API (Spring, 5일 차)
 

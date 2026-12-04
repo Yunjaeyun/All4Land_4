@@ -136,4 +136,46 @@ Mermaid가 렌더링되지 않는 곳(터미널, 일반 텍스트 뷰어)에서 
 ## 참고 사항
 
 - 녹지 비율·인구밀도·숙소 중위가격 같은 LSOA 지표는 `london-lsoa-themes.json`에만 있고, DB에는 치안구역(인구·사건 수·사건률·등급)과 숙소만 적재됩니다. `green_spaces` 테이블은 엔티티만 있고 적재 코드는 없습니다.
-- 배포 워크플로에 테스트 단계가 없습니다. 컴파일만 통과하면 운영 VM에 반영됩니다.
+- 배포 워크플로에 테스트 단계가 없습니다. 컴파일만 통과하면 운영 VM에 반영됩니다. → **GeoAgent 7일 차에 테스트 단계를 추가했습니다** (아래 "GeoAgent를 포함한 구조").
+
+## GeoAgent를 포함한 구조 (GeoAgent 7일 차, 브랜치 `jaewon3640/geoagent-day1`)
+
+위 그림(2026-12-03 main)은 그대로 두고, GeoAgent(자연어 공간분석 에이전트)가 들어간 운영 구성을 덧붙입니다.
+compose·Dockerfile·CI는 작성만 했고, 서버·Docker 실행 확인은 마지막 일차에 합니다. 자세한 설명: `docs/geoagent/day7-work-log.md`.
+
+```mermaid
+flowchart LR
+    Browser["사용자 브라우저<br/>지도 + AI 분석 채팅 패널"]
+    OpenAI["OpenAI API<br/>(gpt-5-mini)"]
+
+    subgraph VM["GCP VM (e2-micro, 1GB + 스왑 2GB) · docker compose"]
+        Backend["backend · Spring Boot<br/>80→8080, mem 448m<br/>로그인·호출 제한·SSE 중계·대화 저장<br/>공간 API /api/agent/**"]
+        AI["ai-server · FastAPI + LangGraph<br/>:8000 외부 비공개, mem 256m<br/>오케스트레이터 → 치안·숙소 에이전트"]
+        DB[("db · PostGIS<br/>mem 256m<br/>회원·숙소·치안구역·대화 기록")]
+    end
+
+    subgraph CI["GitHub Actions (main push)"]
+        T["테스트<br/>gradle test · pytest · node --test"] --> I["이미지 2개 빌드"] --> R["GHCR<br/>all4land_4 · all4land_4-ai-server"]
+    end
+
+    Browser -->|"POST /api/agent/chat/stream (세션·CSRF)"| Backend
+    Backend -->|"POST /chat/stream + X-Internal-Token"| AI
+    AI -->|"도구: GET /api/agent/**, /api/accommodations/search"| Backend
+    AI -->|"HTTPS"| OpenAI
+    Backend <-->|"JDBC"| DB
+    R -->|"docker compose pull"| VM
+    I -.->|"SSH 배포"| VM
+```
+
+```text
+Browser --POST /api/agent/chat/stream--> backend (Spring, :8080 public as :80)
+                                           |  login / CSRF / per-minute + daily limit
+                                           |  SSE relay (bytes unchanged) + save Q/A (stream timeout 120s)
+                                           |--POST /chat/stream + X-Internal-Token--> ai-server (:8000, internal only)
+                                           |                                            |--HTTPS--> OpenAI API
+                                           |<--GET /api/agent/** (tools)----------------|
+                                           |--JDBC--> db (PostGIS, internal only)
+
+CI: push main -> [test-spring | test-ai-server | test-js] -> image (backend, ai-server) -> GHCR -> SSH deploy -> compose pull + up
+```
+
