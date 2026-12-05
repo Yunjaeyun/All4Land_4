@@ -112,7 +112,7 @@ data: <JSON>
 | `agent_start` | `{id, agent, display_name, task}` | (6일 차, 오케스트레이터만) 전문 에이전트에게 일을 맡김 |
 | `agent_end` | `{id, agent, display_name, ok, error?, summary}` | (6일 차, 오케스트레이터만) 그 전문 에이전트가 끝남 |
 | `token` | `{text}` | 최종 답변 조각. 이어 붙이면 답이 된다 |
-| `done` | `/chat` 응답과 **같은 객체** | 정상 종료. 마지막 이벤트 |
+| `done` | `/chat` 응답과 **같은 객체** | 정상 종료. 마지막 이벤트. (10일 차) `usage`가 붙을 수 있다(아래) |
 | `error` | `{message}` | 도중 실패. 마지막 이벤트 |
 
 순서(단일 에이전트, 예: `geo-agent`): `session` → (`tool_start` → `tool_end`) × 0~8번 → `token` × 0~N번 → `done` **또는** `error`  
@@ -399,8 +399,48 @@ CORS: AI 서버에는 CORS 설정이 없다. 4일 차에 Spring 중계로 정해
 | `role` | `user`(질문) / `assistant`(답변) |
 | `status` | `ok` / `error`. `error`면 `content`가 실패 문구(`error` 이벤트의 `message`, 또는 "AI 분석 서버와의 연결이 끊겼습니다…", "답변을 받는 도중 화면 연결이 끊겨…") |
 | `lsoa_codes`, `boroughs`, `tool_calls` | 답변의 `done` 이벤트 값 그대로. 화면은 마지막 정상 답변의 강조 목록으로 지도를 복원한다 |
+| `usage` | (10일 차) 답변의 `done.usage` 그대로(`agent_messages.usage`, JSONB). 질문·실패·9일 차 이전 답변은 `null` |
 
 - 답이 없는 질문(드물게 저장 사이에 서버가 꺼진 경우)은 다음 메시지가 다시 `user`다. 화면은 "답변이 저장되지 않았어요"로 보여준다.
 - 지워도 하루 질문 수는 줄지 않는다(행을 숨김 처리). 이어 쓰기 규칙은 4장 "브라우저에서 읽기"의 Spring 표 아래 참고.
 - 실제 화면 코드: `src/main/resources/static/js/agent-chat/history.js`(API·변환), `chat.js`(목록·복원).
+
+## 7. 토큰 사용량 (10일 차)
+
+### `done.usage` (AI 서버 → Spring → 브라우저)
+
+답변 한 번에 쓴 OpenAI 토큰 합계. 오케스트레이터 위임 결정·전문 에이전트(하위 그래프)·통합 답까지 **모든 LLM 호출**을 더한다
+(`ai-server/geoagent/usage.py`, 그래프 실행 config의 콜백). LLM이 usage를 주지 않으면(가짜 LLM 등) 키 자체가 없다.
+
+```json
+"usage": {"model": "gpt-5-mini-2025-08-07", "input_tokens": 5386, "output_tokens": 600, "reasoning_tokens": 256,
+          "cached_input_tokens": 3840, "total_tokens": 5986, "llm_calls": 2}
+```
+
+- 위 값은 10일 차 실제 답변 하나(빠른 경로, LLM 2번)다. `model`은 OpenAI가 돌려준 스냅샷 이름이다.
+- `output_tokens`에는 추론 토큰(`reasoning_tokens`)이 들어 있다. `cached_input_tokens`는 `input_tokens` 안에 들어 있다.
+- `POST /chat` 응답에도 같은 `usage`가 붙는다.
+
+### `GET /api/agent/usage` (Spring, 로그인 필수)
+
+아무것도 세지 않고 지금 상태만 돌려준다. 패널이 열릴 때·답변(또는 429) 뒤에 부른다. `Cache-Control: no-store`.
+
+```json
+{ "questions": {"used": 8, "limit": 100, "remaining": 92, "resets_at": "2026-12-05T15:00:00Z", "retry_after_seconds": 0},
+  "per_minute": {"limit": 10, "remaining": 10, "retry_after_seconds": 0},
+  "tokens_today": {"input_tokens": 5386, "cached_input_tokens": 3840, "output_tokens": 600, "total_tokens": 5986, "answers": 1, "cost_usd": 0.001683},
+  "daily_token_budget": 200000,
+  "pricing": {"model": "gpt-5-mini", "input_per_1m": 0.25, "cached_input_per_1m": 0.025, "output_per_1m": 2.00} }
+```
+
+| 필드 | 설명 |
+|---|---|
+| `questions` | 하루 한도(저장된 질문 수, `daily-limit-zone` 자정 기준). 다 썼으면 `retry_after_seconds`가 다음 자정까지 |
+| `per_minute` | 분당 한도(서버 메모리). 다 썼으면 `retry_after_seconds`가 1분 창이 풀릴 때까지 |
+| `tokens_today` | 오늘(같은 자정 기준) 내 답변들의 `usage` 합계와 대략 비용. 대화를 지워도 줄지 않는다 |
+| `daily_token_budget` | `GEOAGENT_DAILY_TOKEN_BUDGET`(선택). 0/미설정이면 `null` → 예산 막대 숨김. 질문을 막지는 않는다 |
+| `pricing` | `geoagent.usage.*` 단가(1M 토큰당 달러). 비용은 추정치이고 실제 청구액은 OpenAI 대시보드 기준 |
+
+- OpenAI 계정 잔액은 없다: 프로젝트 API 키로는 결제·비용 API가 403이다(`day10-work-log.md`).
+- 답변 PDF 보고서: `GET /agent-chat/report?id=<대화 ID>&turn=<번호|all>` (로그인 필요, 아니면 `/login`으로). 내용은 위 대화 API로 채운다.
 
