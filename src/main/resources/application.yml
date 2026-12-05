@@ -20,3 +20,31 @@ server:
 google:
   maps:
     key: ${GOOGLE_MAPS_API_KEY:}
+
+# GeoAgent 채팅 중계 (브라우저 → Spring /api/agent/chat/stream → AI 서버 /chat/stream)
+geoagent:
+  chat:
+    ai-server-url: ${GEOAGENT_AI_SERVER_URL:http://localhost:8000}
+    connect-timeout: 5s
+    response-timeout: 30s
+    requests-per-minute: ${GEOAGENT_CHAT_REQUESTS_PER_MINUTE:10}   # 사용자(로그인 ID)당 분당
+    # 5일 차: 대화 기록 DB 저장 (agent_conversations / agent_messages, map-only에서는 메모리)
+    requests-per-day: ${GEOAGENT_CHAT_REQUESTS_PER_DAY:100}         # 사용자당 하루 질문 수 (저장된 질문으로 셈)
+    daily-limit-zone: Asia/Seoul                                    # 하루 한도의 자정 기준
+    history-messages: 10                                            # 이어 묻을 때 AI 서버로 보낼 최근 메시지 수 (0~40)
+    # 7일 차: 스트림 전체 제한 시간과 Spring ↔ AI 서버 내부 토큰
+    stream-timeout: ${GEOAGENT_CHAT_STREAM_TIMEOUT:300s}            # 스트림이 열린 뒤 done/error까지 기다리는 최대 시간 (8일 차 실측 최대 196초)
+    internal-token: ${GEOAGENT_INTERNAL_TOKEN:}                     # AI 서버의 GEOAGENT_INTERNAL_TOKEN과 같은 값. 비우면 보내지 않음(로컬)
+  # 10일 차: 토큰 사용량·대략 비용 표시 (AgentUsageProperties). 단가는 1M 토큰당 달러, 바뀌면 여기만 고친다
+  usage:
+    model: gpt-5-mini
+    input-price-per-1m: ${GEOAGENT_INPUT_PRICE_PER_1M:0.25}
+    cached-input-price-per-1m: ${GEOAGENT_CACHED_INPUT_PRICE_PER_1M:0.025}
+    output-price-per-1m: ${GEOAGENT_OUTPUT_PRICE_PER_1M:2.00}
+    daily-token-budget: ${GEOAGENT_DAILY_TOKEN_BUDGET:0}           # 사용자당 하루 토큰 예산(선택). 0이면 예산 막대 숨김, 질문을 막지는 않음
+  # 7일 차: 숨긴(삭제한) 대화를 일정 기간 뒤 실제로 지운다 (AgentConversationPurger)
+  conversations:
+    purge-enabled: true
+    purge-after: 30d                                                # 숨긴 뒤 이 기간이 지나면 삭제 (최소 2d)
+    purge-cron: "0 30 4 * * *"                                      # 매일 04:30
+    purge-zone: Asia/Seoul

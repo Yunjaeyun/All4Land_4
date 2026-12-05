@@ -96,7 +96,7 @@
     // 목록에서 항목을 고르면 지도와 정보창이 보이도록 시트를 접는다
     document.addEventListener("click", (event) => {
         if (!mobile.matches) return;
-        const item = event.target.closest(".accommodation-item, .restaurant-item");
+        const item = event.target.closest(".accommodation-item, .restaurant-item, .agent-map-show");
         if (item) setCollapsed(item.closest("aside.map-panel"), true);
     });
 

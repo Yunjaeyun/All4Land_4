@@ -1,0 +1,17 @@
+# GeoAgent 정의 (기계가 읽는 설정). 성격·지침은 같은 폴더의 SOUL.md에 있다.
+# 폴더 이름과 name이 같아야 한다. 새 에이전트는 agents/<name>/ 폴더를 같은 형식으로 만들면 된다.
+name: geo-agent                     # API에서 쓰는 식별자 (/chat의 "agent" 값)
+display_name: GeoAgent              # 화면에 보여줄 이름
+role: 런던 숙소·동네 공간분석 도우미
+language: ko
+# model: gpt-5-mini                 # (선택) 이 에이전트만 다른 OpenAI 모델을 쓰려면 지정. 생략하면 OPENAI_MODEL
+max_tool_calls: 8                   # 한 질문에서 부를 수 있는 도구 호출 수
+
+# 쓸 수 있는 도구와 진행 표시 문구(SSE tool_start 이벤트의 label).
+# 여기 없는 도구는 LLM이 아예 보지 못한다. 코드에 없는 도구 이름을 쓰면 서버 시작 때 오류가 난다.
+tools:
+  get_indicator_definitions: "지표 뜻과 등급 기준 확인 중"
+  search_lsoas: "동네 조건 비교 중"
+  get_lsoa_detail: "동네 상세 지표 확인 중"
+  summarize_boroughs: "자치구 치안·녹지 비교 중"
+  search_accommodations: "숙소 찾는 중"

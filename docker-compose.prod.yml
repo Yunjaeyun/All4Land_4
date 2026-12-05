@@ -1,14 +1,30 @@
-# 운영(VM) 전용 (e2-micro, RAM 1GB 기준). docker-compose.yml 위에 덮어써서 backend를 추가한다.
+# 운영(VM) 전용 (e2-micro, RAM 1GB 기준). docker-compose.yml 위에 덮어써서 backend와 ai-server를 추가한다.
 # VM의 .env에 COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml 을 넣으면
-# `docker compose up -d --build` 만으로 둘 다 적용된다.
+# `docker compose up -d` 만으로 둘 다 적용된다.
+#
+# 메모리 계획 (docs/deploy.md "메모리 계획"): db 256m + backend 448m + ai-server 256m = 960m.
+# 실제 RAM(약 970MB, OS 몫 제외하면 더 적음)보다 합이 커서 스왑 2GB를 전제로 한다.
+# 로컬 개발은 지금처럼 docker-compose.yml(db만) + bootRun + uvicorn을 따로 띄운다.
+
+# 컨테이너 로그가 디스크(30GB)를 채우지 않게 크기를 제한한다
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   db:
     restart: unless-stopped
+    # PostGIS 기본 설정(shared_buffers 128MB)이 들어가는 크기. 질의가 몰리면 스왑을 쓴다
+    mem_limit: 256m
+    logging: *logging
 
   backend:
     # 평소에는 GitHub Actions가 GHCR에 올린 이미지를 받아서 쓴다 (IMAGE_TAG로 커밋 지정 가능).
+    # IMAGE_REPO는 배포 스크립트가 저장소 이름으로 넣는다(fork에서도 동작). 직접 실행할 때는 아래 기본값.
     # `docker compose up -d --build`를 쓰면 VM에서 직접 빌드한다 (느림, 비상용)
-    image: ghcr.io/yunjaeyun/all4land_4:${IMAGE_TAG:-latest}
+    image: ${IMAGE_REPO:-ghcr.io/yunjaeyun/all4land_4}:${IMAGE_TAG:-latest}
     build: .
     restart: unless-stopped
     depends_on:
@@ -19,6 +35,36 @@ services:
       DB_USERNAME: ${POSTGRES_USER}
       DB_PASSWORD: ${POSTGRES_PASSWORD}
       GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY}
-    mem_limit: 512m
+      # GeoAgent: 내부 네트워크의 서비스 이름으로 AI 서버를 부른다
+      GEOAGENT_AI_SERVER_URL: http://ai-server:8000
+      GEOAGENT_INTERNAL_TOKEN: ${GEOAGENT_INTERNAL_TOKEN:?VM .env에 GEOAGENT_INTERNAL_TOKEN을 넣으세요 (docs/deploy.md)}
+    # JVM 힙은 이 값의 75%(Dockerfile의 MaxRAMPercentage)
+    mem_limit: 448m
     ports:
       - "80:8080"
+    logging: *logging
+
+  ai-server:
+    image: ${IMAGE_REPO:-ghcr.io/yunjaeyun/all4land_4}-ai-server:${IMAGE_TAG:-latest}
+    build: ./ai-server
+    restart: unless-stopped
+    environment:
+      # 없으면 채팅만 503("OPENAI_API_KEY가 설정되지 않았습니다")이고 지도·나머지 기능은 그대로 동작한다
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-}
+      # 도구가 부르는 Spring 공간 API. 같은 compose 네트워크의 backend 컨테이너(내부 포트 8080)
+      SPATIAL_API_BASE_URL: http://backend:8080
+      GEOAGENT_INTERNAL_TOKEN: ${GEOAGENT_INTERNAL_TOKEN:?VM .env에 GEOAGENT_INTERNAL_TOKEN을 넣으세요 (docs/deploy.md)}
+      DEFAULT_AGENT: ${DEFAULT_AGENT:-}
+    # ports를 두지 않는다: 외부(인터넷)·VM 호스트에서 직접 부를 수 없고, 같은 네트워크의 backend만 ai-server:8000으로 부른다
+    expose:
+      - "8000"
+    mem_limit: 256m
+    healthcheck:
+      # /health는 내부 토큰 검사에서 빠져 있다. slim 이미지에는 curl이 없어 Python으로 부른다
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4).status == 200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+    logging: *logging

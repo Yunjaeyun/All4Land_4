@@ -53,8 +53,14 @@ Kaggle 원본에 숙소 이름이 없어서 `자치구 · 방 유형 · 침실 �
 | `superhostOnly` | `true`면 슈퍼호스트만 |
 | `maxSafetyLevel` | 치안 등급 상한 (1=매우 안전 … 5=위험) |
 | `minSatisfaction` | 만족도 하한 (0~100) |
+| `lsoaCode` | LSOA 코드 정확히 일치 (예: `E01000001`) |
+| `borough` | 자치구 이름 정확히 일치(대소문자 무시) |
 | `sort` | `PRICE_ASC`(기본) `PRICE_DESC` `SATISFACTION_DESC` `CITY_CENTER_ASC` `METRO_ASC` |
 | `page`, `size` | 0부터 시작, `size` 기본 20·최대 100 |
+
+## GeoAgent 공간 API
+
+AI 에이전트 도구용 읽기 전용 API(`GET /api/agent/**`)와 LSOA 지표 테이블(`lsoa_indicators`)은 [docs/geoagent/agent-api.md](docs/geoagent/agent-api.md)를 참고하세요.
 
 ## 주제도 지표
 

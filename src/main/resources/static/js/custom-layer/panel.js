@@ -3,7 +3,8 @@
         map: document.getElementById("map-panel"),
         "custom-layer": document.getElementById("custom-layer-panel"),
         restaurant: document.getElementById("restaurant-panel"),
-        accommodation: document.getElementById("accommodation-panel")
+        accommodation: document.getElementById("accommodation-panel"),
+        "agent-chat": document.getElementById("agent-chat-panel")
     };
     const customPanel = panels["custom-layer"];
     const tabs = [...document.querySelectorAll("[data-layer-tab]")];
@@ -19,13 +20,25 @@
         preview.removeAttribute("src");
     });
 
+    // 모바일에서는 상단 메뉴가 가로 스크롤(스크롤바 숨김)이라 뒤쪽 메뉴(나만의 장소 지도·AI 분석)가 화면 밖에 있을 수 있다.
+    // 선택된 메뉴가 보이도록 메뉴 줄만 가로로 옮긴다 (scrollIntoView는 페이지 세로 위치까지 움직여서 쓰지 않는다).
+    function revealNavButton(button) {
+        const nav = button.parentElement;
+        if (!nav || nav.scrollWidth <= nav.clientWidth) return;
+        const navBox = nav.getBoundingClientRect();
+        const box = button.getBoundingClientRect();
+        if (box.left < navBox.left) nav.scrollLeft -= navBox.left - box.left + 8;
+        else if (box.right > navBox.right) nav.scrollLeft += box.right - navBox.right + 24;
+    }
+
     function selectMenu(menu) {
         document.body.dataset.activeMenu = menu;
-        Object.entries(panels).forEach(([key, panel]) => { panel.hidden = key !== menu; });
+        Object.entries(panels).forEach(([key, panel]) => { if (panel) panel.hidden = key !== menu; });
         const results = document.getElementById("accommodation-results");
         if (results) results.hidden = menu !== "accommodation";
         document.querySelectorAll(".app-nav [data-menu]").forEach((button) => {
             button.setAttribute("aria-pressed", String(button.dataset.menu === menu));
+            if (button.dataset.menu === menu) revealNavButton(button);
         });
         window.dispatchEvent(new CustomEvent("app:menu", { detail: { menu } }));
     }

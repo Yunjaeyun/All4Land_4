@@ -1,0 +1,153 @@
+/* AI 분석(GeoAgent) 채팅 패널 */
+/* map.html의 .map-panel 너비(340px)보다 우선하도록 aside를 붙인다. 모바일에서는 mobile.css가 다시 100%로 덮는다 */
+aside.agent-chat-panel { width: min(380px, calc(100vw - 32px)); }
+.agent-chat-panel .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.agent-chat-notice { margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; background: var(--sage-soft); color: var(--ink); font-size: 12px; line-height: 1.5; }
+.agent-chat-notice a { color: var(--sage-deep); font-weight: 700; }
+
+.agent-chat-examples { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+.agent-chat-example { padding: 6px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--field); color: var(--ink-2); font: inherit; font-size: 12px; cursor: pointer; text-align: left; }
+.agent-chat-example:hover { border-color: var(--sage); color: var(--ink); }
+.agent-chat-example:disabled { cursor: not-allowed; opacity: 0.5; }
+
+.agent-chat-log { display: grid; gap: 14px; margin: 0 0 12px; }
+.agent-chat-log:empty { display: none; }
+.agent-turn { display: grid; gap: 8px; }
+/* 8일 차: 그리드 항목의 기본 min-width(auto) 때문에 넓은 표가 말풍선·대화 칸 전체를 패널 밖으로 넓혀 글이 잘렸다(모바일 390px).
+   칸은 패널 폭을 넘지 않게 하고, 넓은 표는 .agent-answer-table 안에서 가로 스크롤한다 */
+.agent-chat-log > *, .agent-turn > * { min-width: 0; }
+.agent-question { justify-self: end; max-width: 88%; margin: 0; padding: 9px 12px; border-radius: 14px 14px 4px 14px; background: var(--ink); color: #ffffff; font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.agent-steps { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.agent-steps:empty { display: none; }
+.agent-step { display: flex; align-items: flex-start; gap: 8px; color: var(--ink-2); font-size: 12px; line-height: 1.45; }
+.agent-step-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; margin-top: 1px; font-size: 11px; font-weight: 700; }
+/* 9일 차: 자식 결합자(>) — 위임 줄이 돌고 있어도 그 아래 끝난 도구 줄(✓)에는 스피너가 겹치지 않게 */
+.agent-step.running > .agent-step-icon::before { content: ""; width: 10px; height: 10px; border: 2px solid var(--line); border-top-color: var(--sage); border-radius: 50%; animation: agent-spin 0.8s linear infinite; }
+.agent-step.ok .agent-step-icon { color: var(--sage); }
+.agent-step.fail .agent-step-icon { color: var(--warn); }
+.agent-step.fail { color: var(--warn); }
+@keyframes agent-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .agent-step.running > .agent-step-icon::before { animation: none; } }
+/* 6일 차: 오케스트레이터의 위임 줄("치안 에이전트 · 맡은 일")과 그 아래 전문 에이전트의 도구 줄 */
+.agent-step.agent-delegate { flex-wrap: wrap; color: var(--ink); font-weight: 600; }
+.agent-step.agent-delegate > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.agent-substeps { display: grid; gap: 3px; flex-basis: 100%; margin: 2px 0 0 7px; padding: 0 0 0 14px; border-left: 2px solid var(--seg); list-style: none; font-weight: 400; }
+.agent-substeps:empty { display: none; }
+.agent-step.agent-substep { font-size: 11.5px; }
+
+.agent-answer { margin: 0; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: 14px 14px 14px 4px; background: #ffffff; color: var(--ink); font-size: 13px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.agent-answer:empty { display: none; }
+.agent-answer.pending { color: var(--ink-3); }
+.agent-answer.error { border-color: #e6c3bb; background: #fdf5f3; color: var(--warn); }
+/* 7일 차: 마크다운 답변 (markdown.js가 만드는 태그만). 블록 사이 간격은 margin으로, 블록 안 줄바꿈은 pre-wrap 그대로 */
+.agent-answer > p, .agent-answer > h4, .agent-answer > ul, .agent-answer > ol, .agent-answer > .agent-answer-table { margin: 0 0 8px; }
+.agent-answer > :last-child { margin-bottom: 0; }
+.agent-answer h4 { font-size: 13px; font-weight: 700; }
+.agent-answer ul, .agent-answer ol { padding-left: 20px; white-space: normal; }
+.agent-answer li { white-space: pre-wrap; }
+.agent-answer li + li { margin-top: 2px; }
+.agent-answer code { padding: 0 4px; border-radius: 4px; background: rgba(0, 0, 0, 0.05); font-size: 12px; }
+.agent-answer-table { max-width: 100%; overflow-x: auto; white-space: normal; }
+.agent-answer table { border-collapse: collapse; font-size: 12px; min-width: 100%; }
+.agent-answer th, .agent-answer td { padding: 4px 8px; border: 1px solid var(--line-2); text-align: left; vertical-align: top; overflow-wrap: normal; }
+.agent-answer th { background: rgba(0, 0, 0, 0.03); font-weight: 700; white-space: nowrap; }
+
+.agent-map-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--ink-2); font-size: 11px; }
+.agent-map-row .swatch { flex: none; width: 12px; height: 12px; border-radius: 3px; background: #5b3cc4; opacity: 0.75; }
+.agent-map-show { padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: #ffffff; color: var(--ink); font: inherit; font-size: 11px; cursor: pointer; }
+.agent-map-show:hover { border-color: #5b3cc4; }
+
+.agent-evidence { border-top: 1px solid var(--seg); padding-top: 6px; color: var(--ink-2); font-size: 11px; }
+.agent-evidence summary { cursor: pointer; font-weight: 700; }
+.agent-evidence ul { display: grid; gap: 6px; margin: 6px 0 0; padding: 0; list-style: none; }
+.agent-evidence li { padding: 6px 8px; border-radius: 10px; background: var(--field); line-height: 1.45; }
+.agent-evidence .tool-title { color: var(--ink); font-weight: 700; }
+.agent-evidence .tool-args { display: block; color: var(--ink-3); font-family: ui-monospace, Consolas, monospace; font-size: 10px; overflow-wrap: anywhere; }
+.agent-evidence .tool-source { display: block; color: var(--ink-3); }
+
+.agent-chat-form { display: grid; gap: 8px; }
+.agent-chat-form textarea { width: 100%; min-height: 56px; max-height: 160px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--field); color: var(--ink); font: inherit; font-size: 14px; resize: vertical; }
+.agent-chat-form textarea:focus-visible { outline: 2px solid var(--sage); outline-offset: 1px; }
+.agent-chat-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.agent-chat-button { min-height: 40px; padding: 0 14px; border: 0; border-radius: 12px; background: var(--ink); color: #ffffff; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.agent-chat-button.secondary { background: transparent; color: var(--ink-2); font-weight: 500; }
+.agent-chat-button:disabled { cursor: not-allowed; opacity: 0.5; }
+.agent-chat-button:focus-visible, .agent-chat-example:focus-visible, .agent-map-show:focus-visible { outline: 2px solid var(--sage); outline-offset: 2px; }
+.agent-chat-footnote { margin: 10px 0 0; color: var(--ink-3); font-size: 10px; line-height: 1.45; }
+
+/* 5일 차: 내 대화 목록 */
+.agent-chat-history { margin: 0 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--field); }
+.agent-chat-history > summary { padding: 8px 12px; color: var(--ink); font-size: 13px; font-weight: 600; cursor: pointer; }
+.agent-chat-history-count { color: var(--ink-3); font-weight: 400; }
+.agent-chat-conversations { display: grid; gap: 2px; margin: 0; padding: 0 6px 6px; list-style: none; }
+.agent-conversation { display: flex; align-items: center; gap: 4px; border-radius: 8px; }
+.agent-conversation.active { background: rgba(91, 60, 196, 0.1); }
+.agent-conversation-open { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; padding: 6px 8px; border: 0; background: none; color: var(--ink-2); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+.agent-conversation-open:hover, .agent-conversation.active .agent-conversation-open { color: var(--ink); }
+.agent-conversation-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-conversation-when { flex: none; color: var(--ink-3); font-size: 11px; }
+/* 7일 차: 기본(오케스트레이터)이 아닌 대화의 에이전트 표시 */
+.agent-conversation-agent { flex: none; padding: 1px 6px; border-radius: 999px; background: rgba(91, 60, 196, 0.08); color: var(--ink-3); font-size: 10px; }
+.agent-conversation-delete { flex: none; width: 28px; height: 28px; border: 0; border-radius: 6px; background: none; color: var(--ink-3); font-size: 15px; line-height: 1; cursor: pointer; }
+.agent-conversation-delete:hover { background: rgba(0, 0, 0, 0.06); color: var(--ink); }
+.agent-conversation-open:focus-visible, .agent-conversation-delete:focus-visible { outline: 2px solid var(--sage); outline-offset: 1px; }
+.agent-conversation-open:disabled, .agent-conversation-delete:disabled { cursor: not-allowed; opacity: 0.5; }
+.agent-chat-history-status { margin: 0; padding: 0 12px 8px; color: var(--ink-3); font-size: 12px; }
+
+/* 9일 차: 캐릭터 "핀이"(images/agent-chat/mascot.svg) — 패널 머리, 답변 옆 아바타, 로딩 중(생각 중), 오류 표정.
+   SVG가 진한 테두리 + 밝은 얼굴이라 밝은·어두운 바탕 모두에서 보인다 */
+.agent-chat-title { display: flex; align-items: center; gap: 8px; }
+.agent-chat-title .agent-mascot { flex: none; width: 32px; height: 32px; }
+
+/* 답변 말풍선 왼쪽 아바타. 로딩 중(pending)에는 로딩 표시 안의 큰 캐릭터가 대신한다 */
+.agent-answer { position: relative; margin-left: 34px; }
+.agent-answer:not(.pending)::before { content: ""; position: absolute; top: 0; left: -34px; width: 28px; height: 28px; background: url("/images/agent-chat/mascot.svg") center / contain no-repeat; }
+.agent-answer.error::before { background-image: url("/images/agent-chat/mascot-error.svg"); }
+
+/* 로딩 표시: 캐릭터 + 단계 + 예상 남은 시간. 답변 칸 안에 있어서 첫 글자가 오면 글로 바뀌며 사라진다 */
+.agent-answer.pending { margin-left: 0; }
+.agent-progress { display: grid; grid-template-columns: 44px 1fr; grid-template-rows: auto auto; column-gap: 10px; align-items: center; white-space: normal; }
+.agent-progress .agent-mascot { grid-row: 1 / span 2; width: 44px; height: 44px; }
+.agent-thinking-dots { position: absolute; top: 6px; left: 46px; display: inline-flex; gap: 3px; }
+.agent-thinking-dots i { width: 4px; height: 4px; border-radius: 50%; background: var(--sage); opacity: 0.35; }
+.agent-progress-body { display: grid; gap: 4px; min-width: 0; padding-top: 6px; }
+.agent-progress-stages { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 11px; }
+/* 답변 칸 안이라 .agent-answer ol·li(마크다운 목록)의 들여쓰기·줄 간격이 먼저 걸린다 → 같은 구체성으로 되돌린다 */
+.agent-answer .agent-progress-stages { padding: 0; }
+.agent-answer .agent-progress-stages li { margin: 0; padding: 2px 8px; border-radius: 999px; background: var(--field); color: var(--ink-3); white-space: nowrap; }
+.agent-progress-stages li.done { color: var(--sage-deep, var(--sage)); }
+.agent-progress-stages li.done::before { content: "✓ "; }
+.agent-progress-stages li.current { background: var(--sage-soft); color: var(--ink); font-weight: 700; }
+.agent-progress-time { margin: 0; color: var(--ink-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+
+@keyframes agent-mascot-bob { 0%, 100% { transform: translateY(0) rotate(0); } 25% { transform: translateY(-3px) rotate(-4deg); } 75% { transform: translateY(-1px) rotate(4deg); } }
+@keyframes agent-dot { 0%, 80%, 100% { opacity: 0.25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
+.agent-mascot.thinking { animation: agent-mascot-bob 1.6s ease-in-out infinite; transform-origin: 50% 90%; }
+.agent-thinking-dots i { animation: agent-dot 1.2s ease-in-out infinite; }
+.agent-thinking-dots i:nth-child(2) { animation-delay: 0.15s; }
+.agent-thinking-dots i:nth-child(3) { animation-delay: 0.3s; }
+@media (prefers-reduced-motion: reduce) {
+    .agent-mascot.thinking, .agent-thinking-dots i { animation: none; }
+    .agent-thinking-dots i { opacity: 0.6; }
+}
+
+/* 10일 차: 사용량 띠(오늘 남은 질문 · 오늘 쓴 토큰 · 예산 막대)와 답변 아래 토큰 줄 · PDF 버튼 */
+.agent-chat-usage { display: grid; gap: 6px; margin: 0 0 12px; padding: 8px 12px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--field); font-size: 11px; line-height: 1.45; color: var(--ink-2); }
+.agent-chat-usage.blocked { border-color: #e6c3bb; background: #fdf5f3; }
+.agent-usage-line { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 10px; margin: 0; }
+.agent-usage-questions { color: var(--ink); font-size: 12px; }
+.agent-usage-limit { margin: 0; color: var(--warn); font-weight: 700; }
+.agent-usage-budget { display: grid; gap: 3px; }
+.agent-usage-bar { height: 6px; overflow: hidden; border-radius: 999px; background: var(--seg); }
+.agent-usage-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--sage); }
+.agent-usage-budget.over .agent-usage-bar > span { background: var(--warn); }
+.agent-usage-budget-text { color: var(--ink-3); font-size: 10px; }
+.agent-answer-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; color: var(--ink-3); font-size: 10px; }
+.agent-usage-answer { font-variant-numeric: tabular-nums; }
+.agent-pdf-button { min-height: 28px; margin-left: auto; padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; background: #ffffff; color: var(--ink); font: inherit; font-size: 11px; cursor: pointer; }
+.agent-pdf-button:hover { border-color: var(--sage); }
+.agent-pdf-button:focus-visible { outline: 2px solid var(--sage); outline-offset: 2px; }
+.agent-pdf-button:disabled { opacity: 0.6; cursor: progress; }
+@media (max-width: 720px) { .agent-pdf-button { min-height: 36px; padding: 6px 14px; font-size: 12px; } }

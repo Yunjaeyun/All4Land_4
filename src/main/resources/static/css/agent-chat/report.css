@@ -1,0 +1,79 @@
+/* 10일 차: AI 분석 답변 인쇄용 보고서 (/agent-chat/report). 화면에서는 A4 폭 종이처럼, 인쇄(PDF)에서는 도구줄을 숨긴다.
+ * 한글: 시스템 한글 글꼴을 쓰면 Chrome/Edge/Safari가 PDF에 글꼴을 넣으므로 깨지지 않는다. */
+:root {
+    color-scheme: light;
+    --ink: #2b2a27;
+    --ink-2: #6e6a60;
+    --ink-3: #8a847a;
+    --line: #dcd5c8;
+    --line-2: #eae4d8;
+    --seg: #efeae0;
+    --field: #fbfaf7;
+    --sage: #3d6b4f;
+    --sage-deep: #2f5440;
+    --sage-soft: #e6ede4;
+    --warn: #b5483a;
+    --violet: #5b3cc4;
+    --violet-deep: #2e1d7a;
+    font-family: "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: #f2eee6; color: var(--ink); }
+
+.report-toolbar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: #ffffff; font-size: 13px; }
+.report-toolbar a { color: var(--ink-2); text-decoration: none; }
+.report-toolbar a:hover { color: var(--ink); text-decoration: underline; }
+.report-print { min-height: 40px; margin-left: auto; padding: 0 18px; border: 0; border-radius: 12px; background: var(--ink); color: #ffffff; font: inherit; font-weight: 700; cursor: pointer; }
+.report-print:disabled { opacity: 0.5; cursor: not-allowed; }
+.report-print:focus-visible, .report-toolbar a:focus-visible { outline: 2px solid var(--sage); outline-offset: 2px; }
+.report-hint { flex-basis: 100%; margin: 0; color: var(--ink-3); font-size: 11px; }
+
+.report { width: min(210mm, 100%); margin: 16px auto; padding: 14mm 14mm 10mm; background: #ffffff; box-shadow: 0 2px 12px rgba(0, 0, 0, 0.06); }
+.report-header { padding-bottom: 10px; border-bottom: 2px solid var(--ink); }
+.report-kicker { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--ink-2); font-size: 12px; font-weight: 700; }
+.report-header h1 { margin: 6px 0 4px; font-size: 22px; line-height: 1.3; overflow-wrap: anywhere; }
+.report-meta { margin: 4px 0 0; color: var(--ink-3); font-size: 11px; }
+.report-status { margin: 12px 0; padding: 10px 12px; border-radius: 10px; background: var(--field); color: var(--ink-2); font-size: 13px; }
+
+.report-turn { padding: 14px 0 6px; }
+.report-turn + .report-turn { border-top: 1px solid var(--line); break-before: page; }
+.report-turn h2 { margin: 0 0 6px; color: var(--ink-2); font-size: 12px; letter-spacing: 0.04em; }
+.report-turn h3 { margin: 16px 0 6px; font-size: 14px; break-after: avoid; }
+.report-question { margin: 0; padding: 10px 12px; border-left: 4px solid var(--ink); background: var(--field); font-size: 14px; font-weight: 700; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* 답변은 패널과 같은 마크다운 스타일(panel.css의 .agent-answer)을 쓰고 종이에 맞게 테두리만 줄인다 */
+.report-answer.agent-answer { margin-left: 0; padding: 0; border: 0; border-radius: 0; font-size: 13px; }
+.report-answer.agent-answer::before { content: none; } /* 패널의 캐릭터 아바타는 보고서에 넣지 않는다 */
+.report-answer .agent-answer-table { overflow: visible; }
+.report-answer table { min-width: 0; width: 100%; }
+.report-answer tr { break-inside: avoid; }
+
+.report-map { margin: 0; break-inside: avoid; }
+.report-map-svg { display: block; width: 100%; height: auto; border: 1px solid var(--line-2); border-radius: 8px; background: #fbfaf7; }
+.report-map-svg .context { fill: #ebe7df; stroke: #ffffff; stroke-width: 0.4; }
+.report-map-svg .borough { fill: rgba(91, 60, 196, 0.2); stroke: rgba(91, 60, 196, 0.45); stroke-width: 0.5; }
+.report-map-svg .lsoa { fill: rgba(91, 60, 196, 0.62); stroke: var(--violet-deep); stroke-width: 1.2; }
+.report-map figcaption { margin-top: 6px; color: var(--ink-2); font-size: 11px; line-height: 1.5; }
+.report-map-names { margin: 4px 0 0; color: var(--ink-2); font-size: 11px; line-height: 1.5; }
+
+.report-evidence { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 11px; }
+.report-evidence li { padding: 6px 8px; border-radius: 8px; background: var(--field); line-height: 1.45; break-inside: avoid; }
+.report-evidence .tool-title { color: var(--ink); font-weight: 700; }
+.report-evidence .tool-args { display: block; color: var(--ink-3); font-family: ui-monospace, Consolas, monospace; font-size: 10px; overflow-wrap: anywhere; }
+.report-evidence .tool-source { display: block; color: var(--ink-3); }
+
+.report-footer { margin-top: 18px; padding-top: 8px; border-top: 1px solid var(--line); color: var(--ink-3); font-size: 10px; line-height: 1.5; }
+.report-footer p { margin: 0 0 2px; }
+
+@media (max-width: 720px) {
+    .report { margin: 0; padding: 18px 16px; box-shadow: none; }
+    .report-header h1 { font-size: 19px; }
+}
+
+@page { size: A4; margin: 12mm; }
+@media print {
+    body { background: #ffffff; }
+    .report-toolbar, .report-status { display: none !important; }
+    .report { width: auto; margin: 0; padding: 0; box-shadow: none; }
+    a { color: inherit; text-decoration: none; }
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
