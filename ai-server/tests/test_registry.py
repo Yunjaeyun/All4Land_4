@@ -184,7 +184,7 @@ def test_real_registry_loads_orchestrator_and_two_specialists():
     for spec, phrases in (
         (safety, ("## Never", "범위 밖을 판단하지 않는다", "추측하지 않는다", "안전을 보장하지 않는다", "숙소 에이전트의 일", "최대 5번")),
         (accommodation, ("## Never", "범위 밖을 판단하지 않는다", "추측하지 않는다", "치안 에이전트의 일", "720")),
-        (orchestrator, ("## Never", "추측하지 않는다", "delegate_task", "확인하지 못했다")),
+        (orchestrator, ("## Never", "추측하지 않는다", "delegate_task", "확인하지 못했습니다")),
     ):
         for phrase in phrases:
             assert phrase in spec.system_prompt, (spec.name, phrase)
