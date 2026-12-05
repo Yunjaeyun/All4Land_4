@@ -10,6 +10,9 @@
         AI 분석은 로그인한 사용자만 쓸 수 있어요. <a th:href="@{/login}">로그인하기</a>
     </p>
 
+    <!-- 10일 차: 오늘 남은 질문 · 오늘 쓴 토큰 · (설정 시) 예산 막대. js/agent-chat/usage.js가 채운다 -->
+    <div id="agent-chat-usage" class="agent-chat-usage" aria-live="polite" hidden></div>
+
     <details id="agent-chat-history" class="agent-chat-history" hidden>
         <summary>내 대화 <span id="agent-chat-history-count" class="agent-chat-history-count"></span></summary>
         <ul id="agent-chat-conversations" class="agent-chat-conversations" aria-label="최근 대화"></ul>

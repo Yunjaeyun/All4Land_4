@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GeoAgent 보고서</title>
+    <link rel="stylesheet" th:href="@{/css/agent-chat/panel.css}">
+    <link rel="stylesheet" th:href="@{/css/agent-chat/report.css}">
+</head>
+<body>
+<!-- 10일 차: AI 분석 답변 인쇄용 보고서. 브라우저 인쇄 → "PDF로 저장"으로 받는다. 내용은 report.js가 저장된 대화에서 채운다 -->
+<div class="report-toolbar" role="toolbar" aria-label="보고서 도구">
+    <a class="report-back" th:href="@{/map(menu='agent-chat')}">← 지도로</a>
+    <a id="report-scope" class="report-scope" href="#" hidden></a>
+    <button id="report-print" class="report-print" type="button">PDF로 저장</button>
+    <p class="report-hint">인쇄 창에서 대상을 <strong>"PDF로 저장"</strong>으로 고르세요. 모바일은 공유 → 인쇄(또는 PDF로 저장)를 쓰세요.</p>
+</div>
+<main id="report" class="report">
+    <header class="report-header">
+        <p class="report-kicker"><img th:src="@{/images/agent-chat/mascot.svg}" alt="" width="28" height="28">SafeStay London · GeoAgent AI 분석 보고서</p>
+        <h1 id="report-title">AI 분석</h1>
+        <p class="report-meta">보고서 생성 <span id="report-generated"></span></p>
+    </header>
+    <p id="report-status" class="report-status" role="status">보고서를 만드는 중…</p>
+    <div id="report-body"></div>
+    <footer class="report-footer">
+        <p>답변은 저장소의 공개 데이터(data.police.uk 2024, ONS 2024, OS Open Greenspace, Kaggle Airbnb)만 근거로 합니다. 실시간 치안·예약 가능 여부는 반영하지 않습니다.</p>
+        <p id="report-pricing"></p>
+    </footer>
+</main>
+<script th:src="@{/js/agent-chat/history.js}"></script>
+<script th:src="@{/js/agent-chat/markdown.js}"></script>
+<script th:src="@{/js/agent-chat/highlight.js}"></script>
+<script th:src="@{/js/agent-chat/usage.js}"></script>
+<script th:src="@{/js/agent-chat/chat.js}"></script>
+<script th:src="@{/js/agent-chat/report.js}"></script>
+</body>
+</html>

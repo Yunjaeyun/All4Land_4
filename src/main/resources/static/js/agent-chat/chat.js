@@ -6,7 +6,9 @@
  * 6일 차: 기본 에이전트가 오케스트레이터다. agent_start/agent_end로 "치안 에이전트 · 맡은 일" 위임 줄을 만들고,
  * agent 필드가 붙은 tool_start/tool_end는 그 위임 줄 아래에 "치안 에이전트: 자치구 비교 중"으로 보여준다.
  * 7일 차: 답변을 안전한 마크다운(목록·표·굵게·코드, js/agent-chat/markdown.js)으로 그리고, "내 대화" 목록에 에이전트 이름을 보여준다.
- * 9일 차: 첫 글자가 오기 전까지 답변 칸에 로딩 표시(캐릭터 "핀이" + 단계 + 예상 남은 시간, js/agent-chat/progress.js)를 둔다. */
+ * 9일 차: 첫 글자가 오기 전까지 답변 칸에 로딩 표시(캐릭터 "핀이" + 단계 + 예상 남은 시간, js/agent-chat/progress.js)를 둔다.
+ * 10일 차: 위쪽 띠에 오늘 남은 질문·오늘 쓴 토큰·예산 막대, 답변마다 쓴 토큰과 대략 비용(js/agent-chat/usage.js),
+ *          답변마다 "PDF로 받기"(인쇄용 보고서 페이지 /agent-chat/report, js/agent-chat/report.js). */
 (() => {
     const ENDPOINT = "/api/agent/chat/stream";
     const SESSION_KEY = "geoagent.sessionId";
@@ -134,7 +136,11 @@
     const historyCount = document.getElementById("agent-chat-history-count");
     const historyStatus = document.getElementById("agent-chat-history-status");
     const History = window.AgentChatHistory;
+    const Usage = window.AgentChatUsage;
+    const Report = window.AgentChatReport;
+    const usageStrip = document.getElementById("agent-chat-usage");
     const RECENT_CONVERSATIONS = 10;
+    let pricing = null; // /api/agent/usage의 단가. 답변별 대략 비용에 쓴다
     let controller = null;
     let restoring = false;
 
@@ -248,6 +254,78 @@
         view.turn.append(row);
     }
 
+    // ---- 10일 차: 사용량 · PDF ----
+
+    async function refreshUsage() {
+        if (!loggedIn || !Usage || !usageStrip) return;
+        try {
+            const data = await Usage.fetchUsage();
+            pricing = data.pricing || pricing;
+            Usage.renderStrip(usageStrip, Usage.stripModel(data));
+            log.querySelectorAll(".agent-usage-answer[data-pending-cost]").forEach((line) => {
+                // 단가를 늦게 받았으면 이미 그린 답변 줄에 비용을 채운다
+                line.textContent = Usage.answerLine(JSON.parse(line.dataset.usage), pricing) || line.textContent;
+                line.removeAttribute("data-pending-cost");
+            });
+        } catch (ignored) {
+            usageStrip.hidden = true; // 사용량을 못 불러와도 질문은 그대로 할 수 있다
+        }
+    }
+
+    /** 답변 아래 작은 줄: "토큰 입력 2,400 · 출력 170 · 약 $0.0009" + "PDF로 받기". */
+    function renderAnswerFooter(view, answer) {
+        const footer = document.createElement("div");
+        footer.className = "agent-answer-footer";
+        const line = Usage ? Usage.answerLine(answer.usage, pricing) : null;
+        if (line) {
+            const usage = document.createElement("span");
+            usage.className = "agent-usage-answer";
+            usage.textContent = line;
+            usage.title = "이 답변에 쓴 OpenAI 토큰(모든 단계 합계)과 설정한 단가로 계산한 대략 비용";
+            if (!pricing) {
+                usage.dataset.pendingCost = "true";
+                usage.dataset.usage = JSON.stringify(answer.usage);
+            }
+            footer.append(usage);
+        }
+        if (Report && loggedIn) {
+            const pdf = document.createElement("button");
+            pdf.type = "button";
+            pdf.className = "agent-pdf-button";
+            pdf.textContent = "PDF로 받기";
+            pdf.setAttribute("aria-label", "이 답변을 PDF로 받기 (인쇄용 페이지가 새 창으로 열려요)");
+            pdf.addEventListener("click", () => openReport(view, answer, pdf));
+            footer.append(pdf);
+        }
+        if (footer.children.length) view.turn.append(footer);
+    }
+
+    /**
+     * 인쇄용 보고서를 새 창으로 연다. 번호는 저장된 대화에서 이 답변을 찾아 정한다(스트림 중 화면 순서와 저장 순서가 다를 수 있어서).
+     * 팝업 차단을 피하려고 창은 클릭 즉시 열고 주소는 찾은 뒤에 넣는다.
+     */
+    async function openReport(view, answer, button) {
+        const id = view.conversationId || sessionId;
+        if (!id) return;
+        const popup = window.open("about:blank", "_blank");
+        button.disabled = true;
+        try {
+            let index = view.turnIndex;
+            if (index === undefined) {
+                const conversation = await History.getConversation(id);
+                index = conversation ? Report.findTurnIndex(History.toTurns(conversation.messages), answer.content) : -1;
+            }
+            const url = Report.reportUrl(id, index >= 0 ? index : undefined);
+            if (popup) popup.location.href = url;
+            else window.location.href = url;
+        } catch (error) {
+            if (popup) popup.close();
+            showHistoryStatus(error.message);
+        } finally {
+            button.disabled = false;
+        }
+    }
+
     function renderEvidence(view, done) {
         const evidence = buildEvidence([...view.steps.values()].map((entry) => entry.data), done.tool_calls, view.names);
         if (!evidence.length) return;
@@ -344,8 +422,10 @@
         }
     }
 
-    function renderStoredTurn(stored) {
+    function renderStoredTurn(stored, index, conversationId) {
         const view = createTurn(stored.question, { scroll: false });
+        view.turnIndex = index;
+        view.conversationId = conversationId;
         const answer = stored.answer;
         if (!answer) {
             view.answerEl.className = "agent-answer error";
@@ -361,6 +441,7 @@
         renderAnswer(view.answerEl, answer.content || "답변이 비어 있어요.");
         renderMapRow(view, answer);
         renderEvidence(view, answer);
+        renderAnswerFooter(view, answer);
     }
 
     /** 저장된 대화를 불러와 기록·지도 강조를 다시 그린다. 없으면(지웠거나 남의 대화) 새 대화로 둔다. */
@@ -383,7 +464,7 @@
             writeSession(sessionId);
             log.replaceChildren();
             const turns = History.toTurns(conversation.messages);
-            turns.forEach(renderStoredTurn);
+            turns.forEach((turn, index) => renderStoredTurn(turn, index, conversation.id));
             const last = History.lastHighlight(turns);
             highlight(last.lsoaCodes, last.boroughs, !quiet);
             log.lastElementChild?.scrollIntoView({ block: "end" });
@@ -517,6 +598,8 @@
                 }
                 renderMapRow(view, data);
                 renderEvidence(view, data);
+                view.conversationId = data.session_id || sessionId;
+                renderAnswerFooter(view, { content: data.answer || view.tokens, usage: data.usage || null });
                 highlight(data.lsoa_codes || [], data.boroughs || [], true);
             },
             error(data) {
@@ -545,6 +628,7 @@
             controller = null;
             setBusy(false);
             refreshConversations();
+            refreshUsage(); // 답변(또는 429 등 실패) 뒤 남은 질문·오늘 토큰을 다시 받는다
             view.turn.scrollIntoView({ block: "end", behavior: "smooth" });
             if (window.matchMedia("(min-width: 721px)").matches) input.focus();
         }
@@ -573,6 +657,7 @@
     setBusy(false);
     if (loggedIn) {
         // 새로고침하면 마지막 대화를 다시 보여준다 (지도 이동은 하지 않고 강조만)
+        refreshUsage();
         refreshConversations().then(() => { if (sessionId) restore(sessionId, { quiet: true }); });
     }
 })();

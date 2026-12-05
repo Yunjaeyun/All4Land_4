@@ -36,14 +36,15 @@
 
     /**
      * 저장된 메시지(오래된 것부터)를 화면의 "질문 + 답" 묶음으로 바꾼다.
-     * 반환: [{ question, answer: { status, content, lsoa_codes, boroughs, tool_calls } | null }]
+     * 반환: [{ question, question_at, answer: { status, content, lsoa_codes, boroughs, tool_calls, usage, created_at } | null }]
+     * (10일 차) usage: 그 답변에 쓴 토큰(없으면 null), created_at/question_at: 저장 시각 — 사용량 표시·PDF 보고서에 쓴다.
      * 답이 없는 질문(답변 저장 전)은 answer=null, 질문 없이 온 답은 질문 칸을 비운다.
      */
     function toTurns(messages) {
         const turns = [];
         (messages || []).forEach((message) => {
             if (message.role === "user") {
-                turns.push({ question: message.content || "", answer: null });
+                turns.push({ question: message.content || "", question_at: message.created_at || null, answer: null });
                 return;
             }
             const answer = {
@@ -51,11 +52,13 @@
                 content: message.content || "",
                 lsoa_codes: message.lsoa_codes || [],
                 boroughs: message.boroughs || [],
-                tool_calls: message.tool_calls || []
+                tool_calls: message.tool_calls || [],
+                usage: message.usage || null,
+                created_at: message.created_at || null
             };
             const last = turns[turns.length - 1];
             if (last && last.answer === null) last.answer = answer;
-            else turns.push({ question: "", answer });
+            else turns.push({ question: "", question_at: null, answer });
         });
         return turns;
     }

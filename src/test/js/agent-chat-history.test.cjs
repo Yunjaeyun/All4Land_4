@@ -56,7 +56,7 @@ test('toTurns pairs each question with its answer, keeping failures and unanswer
     assert.equal(turns[0].question, '공원 많은 동네');
     assert.deepEqual(turns[0].answer, {
         status: 'ok', content: '**Southwark 029B**를 추천해요', lsoa_codes: ['E01004016'], boroughs: ['Southwark'],
-        tool_calls: [{ name: 'search_lsoas', args: { limit: 1 } }]
+        tool_calls: [{ name: 'search_lsoas', args: { limit: 1 } }], usage: null, created_at: STORED[1].created_at || null
     });
     assert.equal(turns[1].answer.status, 'error');
     assert.equal(turns[1].answer.content, 'OpenAI 장애');

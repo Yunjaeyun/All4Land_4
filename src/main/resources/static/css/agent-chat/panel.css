@@ -132,3 +132,22 @@ aside.agent-chat-panel { width: min(380px, calc(100vw - 32px)); }
     .agent-mascot.thinking, .agent-thinking-dots i { animation: none; }
     .agent-thinking-dots i { opacity: 0.6; }
 }
+
+/* 10일 차: 사용량 띠(오늘 남은 질문 · 오늘 쓴 토큰 · 예산 막대)와 답변 아래 토큰 줄 · PDF 버튼 */
+.agent-chat-usage { display: grid; gap: 6px; margin: 0 0 12px; padding: 8px 12px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--field); font-size: 11px; line-height: 1.45; color: var(--ink-2); }
+.agent-chat-usage.blocked { border-color: #e6c3bb; background: #fdf5f3; }
+.agent-usage-line { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 10px; margin: 0; }
+.agent-usage-questions { color: var(--ink); font-size: 12px; }
+.agent-usage-limit { margin: 0; color: var(--warn); font-weight: 700; }
+.agent-usage-budget { display: grid; gap: 3px; }
+.agent-usage-bar { height: 6px; overflow: hidden; border-radius: 999px; background: var(--seg); }
+.agent-usage-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--sage); }
+.agent-usage-budget.over .agent-usage-bar > span { background: var(--warn); }
+.agent-usage-budget-text { color: var(--ink-3); font-size: 10px; }
+.agent-answer-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; color: var(--ink-3); font-size: 10px; }
+.agent-usage-answer { font-variant-numeric: tabular-nums; }
+.agent-pdf-button { min-height: 28px; margin-left: auto; padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; background: #ffffff; color: var(--ink); font: inherit; font-size: 11px; cursor: pointer; }
+.agent-pdf-button:hover { border-color: var(--sage); }
+.agent-pdf-button:focus-visible { outline: 2px solid var(--sage); outline-offset: 2px; }
+.agent-pdf-button:disabled { opacity: 0.6; cursor: progress; }
+@media (max-width: 720px) { .agent-pdf-button { min-height: 36px; padding: 6px 14px; font-size: 12px; } }
