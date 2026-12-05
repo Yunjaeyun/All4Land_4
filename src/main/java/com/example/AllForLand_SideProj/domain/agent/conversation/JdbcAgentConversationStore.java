@@ -40,7 +40,7 @@ public class JdbcAgentConversationStore implements AgentConversationStore, Appli
     private static final String CONVERSATION_COLUMNS =
             "c.session_id, c.agent, c.title, c.created_at, c.updated_at";
     private static final String MESSAGE_COLUMNS =
-            "m.role, m.status, m.content, m.lsoa_codes::text, m.boroughs::text, m.tool_calls::text, m.created_at";
+            "m.role, m.status, m.content, m.lsoa_codes::text, m.boroughs::text, m.tool_calls::text, m.created_at, m.usage::text";
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper objectMapper;
@@ -84,15 +84,16 @@ public class JdbcAgentConversationStore implements AgentConversationStore, Appli
     @Transactional
     public void addMessage(String id, Message message) {
         jdbc.update("""
-                INSERT INTO agent_messages (conversation_id, role, status, content, lsoa_codes, boroughs, tool_calls, created_at)
-                SELECT id, ?, ?, ?, CAST(? AS jsonb), CAST(? AS jsonb), CAST(? AS jsonb), ?
+                INSERT INTO agent_messages (conversation_id, role, status, content, lsoa_codes, boroughs, tool_calls, created_at, usage)
+                SELECT id, ?, ?, ?, CAST(? AS jsonb), CAST(? AS jsonb), CAST(? AS jsonb), ?, CAST(? AS jsonb)
                   FROM agent_conversations WHERE session_id = ?
                 """,
                 message.role(), message.status(), message.content(),
                 objectMapper.writeValueAsString(message.lsoaCodes()),
                 objectMapper.writeValueAsString(message.boroughs()),
                 message.toolCalls() == null ? null : objectMapper.writeValueAsString(message.toolCalls()),
-                timestamp(message.createdAt()), id);
+                timestamp(message.createdAt()),
+                message.usage() == null ? null : objectMapper.writeValueAsString(message.usage()), id);
         jdbc.update("UPDATE agent_conversations SET updated_at = ? WHERE session_id = ?", timestamp(message.createdAt()), id);
     }
 
@@ -151,6 +152,26 @@ public class JdbcAgentConversationStore implements AgentConversationStore, Appli
     }
 
     @Override
+    public TokenTotals tokensSince(String loginId, Instant since) {
+        // 숫자가 아닌 값이 섞여 있어도 쿼리가 깨지지 않게 jsonb_typeof로 숫자만 더한다
+        List<TokenTotals> rows = jdbc.query("""
+                SELECT COALESCE(SUM(CASE WHEN jsonb_typeof(m.usage->'input_tokens') = 'number'
+                                         THEN (m.usage->>'input_tokens')::numeric END), 0)::bigint,
+                       COALESCE(SUM(CASE WHEN jsonb_typeof(m.usage->'cached_input_tokens') = 'number'
+                                         THEN (m.usage->>'cached_input_tokens')::numeric END), 0)::bigint,
+                       COALESCE(SUM(CASE WHEN jsonb_typeof(m.usage->'output_tokens') = 'number'
+                                         THEN (m.usage->>'output_tokens')::numeric END), 0)::bigint,
+                       COUNT(*)
+                  FROM agent_messages m
+                  JOIN agent_conversations c ON c.id = m.conversation_id
+                  JOIN users u ON u.user_id = c.user_id
+                 WHERE u.login_id = ? AND m.role = 'assistant' AND m.usage IS NOT NULL AND m.created_at >= ?
+                """, (rs, i) -> new TokenTotals(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getLong(4)),
+                loginId, timestamp(since));
+        return rows.isEmpty() ? TokenTotals.ZERO : rows.getFirst();
+    }
+
+    @Override
     public int purgeDeletedBefore(Instant cutoff) {
         // agent_messages는 FK ON DELETE CASCADE로 함께 지워진다
         return jdbc.update("DELETE FROM agent_conversations WHERE deleted_at IS NOT NULL AND deleted_at < ?", timestamp(cutoff));
@@ -163,9 +184,11 @@ public class JdbcAgentConversationStore implements AgentConversationStore, Appli
 
     private Message message(ResultSet rs, int rowNum) throws SQLException {
         String toolCalls = rs.getString(6);
+        String usage = rs.getString(8);
         return new Message(rs.getString(1), rs.getString(2), rs.getString(3),
                 strings(rs.getString(4)), strings(rs.getString(5)),
-                toolCalls == null ? null : objectMapper.readTree(toolCalls), instant(rs, 7));
+                toolCalls == null ? null : objectMapper.readTree(toolCalls), instant(rs, 7),
+                usage == null ? null : objectMapper.readTree(usage));
     }
 
     private List<String> strings(String json) {

@@ -37,6 +37,8 @@ public interface AgentConversationStore {
     /**
      * 메시지 한 건. 사용자 질문은 role=user, 답변은 role=assistant.
      * 답변이 실패(error 이벤트·연결 끊김)로 끝나면 status=error, content에 실패 문구를 남긴다.
+     * usage(10일 차): 그 답변에 쓴 OpenAI 토큰 합계(AI 서버 done.usage 그대로: input_tokens, output_tokens,
+     * reasoning_tokens, cached_input_tokens, total_tokens, llm_calls, model). 질문·실패·9일 차 이전 답변은 null.
      */
     record Message(
             String role,
@@ -45,7 +47,14 @@ public interface AgentConversationStore {
             @JsonProperty("lsoa_codes") List<String> lsoaCodes,
             List<String> boroughs,
             @JsonProperty("tool_calls") JsonNode toolCalls,
-            @JsonProperty("created_at") Instant createdAt) {
+            @JsonProperty("created_at") Instant createdAt,
+            JsonNode usage) {
+
+        /** usage 없는 메시지 (9일 차까지의 모양). */
+        public Message(String role, String status, String content, List<String> lsoaCodes, List<String> boroughs,
+                       JsonNode toolCalls, Instant createdAt) {
+            this(role, status, content, lsoaCodes, boroughs, toolCalls, createdAt, null);
+        }
 
         public static Message question(String content, Instant at) {
             return new Message(ROLE_USER, STATUS_OK, content, List.of(), List.of(), null, at);
@@ -57,6 +66,16 @@ public interface AgentConversationStore {
 
         public boolean isAnswer() {
             return ROLE_ASSISTANT.equals(role) && STATUS_OK.equals(status);
+        }
+    }
+
+    /** (10일 차) 어느 시각 이후 한 사용자가 쓴 토큰 합계. answers: usage가 기록된 답변 수. */
+    record TokenTotals(long inputTokens, long cachedInputTokens, long outputTokens, long answers) {
+
+        public static final TokenTotals ZERO = new TokenTotals(0, 0, 0, 0);
+
+        public long totalTokens() {
+            return inputTokens + outputTokens;
         }
     }
 
@@ -86,6 +105,9 @@ public interface AgentConversationStore {
 
     /** since 이후 이 사용자가 보낸 질문 수 (삭제한 대화 포함). 하루 호출 한도에 쓴다. */
     long countQuestionsSince(String loginId, Instant since);
+
+    /** (10일 차) since 이후 이 사용자의 답변에 기록된 토큰 합계 (삭제한 대화 포함). 오늘 사용량·예산 막대에 쓴다. */
+    TokenTotals tokensSince(String loginId, Instant since);
 
     /**
      * (7일 차) cutoff보다 먼저 지운(숨긴) 대화와 그 메시지를 실제로 지운다. 지운 대화 수를 돌려준다.

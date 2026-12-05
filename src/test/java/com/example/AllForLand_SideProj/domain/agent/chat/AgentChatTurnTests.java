@@ -49,6 +49,19 @@ class AgentChatTurnTests {
     }
 
     @Test
+    void doneUsageIsSavedWithTheAnswer() {
+        var turn = turn("s-usage", false, "토큰");
+        turn.onEvent("done", "{\"answer\": \"A\", \"usage\": {\"input_tokens\": 1200, \"output_tokens\": 80, \"llm_calls\": 2}}");
+        Message answer = store.messages("alice", "s-usage").orElseThrow().get(1);
+        assertEquals(1200, answer.usage().path("input_tokens").asLong());
+        assertEquals(80, answer.usage().path("output_tokens").asLong());
+
+        var old = turn("s-old", false, "옛 AI 서버");
+        old.onEvent("done", "{\"answer\": \"B\", \"usage\": \"not-an-object\"}");
+        assertNull(store.messages("alice", "s-old").orElseThrow().get(1).usage(), "객체가 아니면 저장하지 않는다");
+    }
+
+    @Test
     void errorEventAndBrokenStreamAreStoredAsFailures() {
         turn("s2", false, "q").onEvent("error", "{\"message\": \"OpenAI 장애\"}");
         var broken = turn("s3", false, "q");

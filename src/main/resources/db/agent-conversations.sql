@@ -31,3 +31,5 @@ CREATE INDEX IF NOT EXISTS ix_agent_messages_user_questions ON agent_messages (c
 -- 7일 차: 숨긴 지 오래된 대화를 지우는 작업(AgentConversationPurger)이 deleted_at으로 찾는다
 CREATE INDEX IF NOT EXISTS ix_agent_conversations_deleted
     ON agent_conversations (deleted_at) WHERE deleted_at IS NOT NULL;
+-- 10일 차: 답변마다 쓴 OpenAI 토큰 합계(AI 서버 done.usage). 새 열이라 기존 행·기존 코드에 영향이 없다(NULL 허용)
+ALTER TABLE agent_messages ADD COLUMN IF NOT EXISTS usage JSONB;

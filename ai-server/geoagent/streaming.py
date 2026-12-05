@@ -28,6 +28,7 @@ from geoagent import timing
 from geoagent.graph import turn_input
 from geoagent.runtime import run_config
 from geoagent.schemas import chat_response, message_text
+from geoagent.usage import UsageCollector, with_collector
 
 logger = logging.getLogger(__name__)
 
@@ -38,13 +39,14 @@ Event = tuple[str, dict[str, Any]]
 
 
 async def chat_events(
-    graph: Any, agent: str, session_id: str, message: str, history: Sequence[Any] = ()
+    graph: Any, agent: str, session_id: str, message: str, history: Sequence[Any] = (), model: str | None = None
 ) -> AsyncIterator[Event]:
     """(이벤트 이름, data) 쌍을 차례로 내보낸다. 예외를 밖으로 던지지 않고 `error` 이벤트로 끝낸다."""
     yield "session", {"session_id": session_id, "agent": agent}
 
     final_state: dict[str, Any] | None = None
-    config = run_config(agent, session_id)
+    usage = UsageCollector()  # 10일 차: 이 질문에 쓴 토큰(모든 단계 합계) → done.usage
+    config = with_collector(run_config(agent, session_id), usage)
     started, first_token, route = timing.now(), None, "agent"
     try:
         turn = await turn_input(graph, config, message, history)
@@ -75,7 +77,7 @@ async def chat_events(
     if final_state is None:
         yield "error", {"message": "에이전트가 아무 결과도 내지 않았습니다."}
         return
-    yield "done", chat_response(session_id, agent, final_state).model_dump()
+    yield "done", chat_response(session_id, agent, final_state, usage.summary(model)).model_dump()
 
 
 def _answer_token(message: Any, metadata: dict[str, Any]) -> str:
@@ -93,7 +95,7 @@ def format_sse(event: str, data: dict[str, Any]) -> str:
 
 
 async def sse_stream(
-    graph: Any, agent: str, session_id: str, message: str, history: Sequence[Any] = ()
+    graph: Any, agent: str, session_id: str, message: str, history: Sequence[Any] = (), model: str | None = None
 ) -> AsyncIterator[str]:
-    async for event, data in chat_events(graph, agent, session_id, message, history):
+    async for event, data in chat_events(graph, agent, session_id, message, history, model):
         yield format_sse(event, data)

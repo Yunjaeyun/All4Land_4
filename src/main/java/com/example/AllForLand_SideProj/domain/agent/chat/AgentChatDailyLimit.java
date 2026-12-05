@@ -33,6 +33,24 @@ public class AgentChatDailyLimit {
         this.clock = clock;
     }
 
+    /**
+     * (10일 차) 오늘 쓴 질문 수·남은 수와 다음 자정(초기화 시각). 세지 않고 보기만 한다.
+     * retryAfterSeconds: 다 썼으면 초기화까지 남은 초, 아니면 0.
+     */
+    public record Status(long used, int limit, long remaining, Instant startOfDay, Instant resetsAt, long retryAfterSeconds) {
+    }
+
+    public Status status(String loginId) {
+        Instant now = clock.instant();
+        LocalDate today = LocalDate.ofInstant(now, properties.dailyLimitZone());
+        Instant startOfDay = today.atStartOfDay(properties.dailyLimitZone()).toInstant();
+        Instant tomorrow = today.plusDays(1).atStartOfDay(properties.dailyLimitZone()).toInstant();
+        long used = store.countQuestionsSince(loginId, startOfDay);
+        long remaining = Math.max(0, properties.requestsPerDay() - used);
+        long retry = remaining > 0 ? 0 : Math.max(1, (Duration.between(now, tomorrow).toMillis() + 999) / 1000);
+        return new Status(used, properties.requestsPerDay(), remaining, startOfDay, tomorrow, retry);
+    }
+
     int limit() {
         return properties.requestsPerDay();
     }

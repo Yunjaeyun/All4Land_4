@@ -71,7 +71,8 @@ final class AgentChatTurn implements SseEventTap.Listener {
                 start(done.path("agent").asString(""));
                 save(new Message(AgentConversationStore.ROLE_ASSISTANT, AgentConversationStore.STATUS_OK,
                         done.path("answer").asString(""), strings(done.path("lsoa_codes")), strings(done.path("boroughs")),
-                        done.path("tool_calls").isArray() ? done.path("tool_calls") : null, clock.instant()));
+                        done.path("tool_calls").isArray() ? done.path("tool_calls") : null, clock.instant(),
+                        done.path("usage").isObject() ? done.path("usage") : null)); // 10일 차: 토큰 합계
                 finished = true;
             }
             case "error" -> fail(json(data).path("message").asString("답변을 만들지 못했습니다."));

@@ -32,6 +32,8 @@ public class SecurityConfig {
                         // GeoAgent 대화 기록(5일 차): 내 대화 목록·메시지 조회(GET)·삭제(DELETE, CSRF 필요). 로그인 필수
                         .requestMatchers(HttpMethod.GET, "/api/agent/conversations", "/api/agent/conversations/*").authenticated()
                         .requestMatchers(HttpMethod.DELETE, "/api/agent/conversations/*").authenticated()
+                        // 10일 차: 내 남은 질문 수·오늘 토큰 사용량. 로그인 필수
+                        .requestMatchers(HttpMethod.GET, "/api/agent/usage").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/agent/**").permitAll()
                         .requestMatchers("/api/agent/**").denyAll()
                         .requestMatchers(HttpMethod.POST, "/api/restaurants/**").authenticated()

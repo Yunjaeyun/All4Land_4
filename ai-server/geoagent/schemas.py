@@ -51,6 +51,15 @@ class ChatResponse(BaseModel):
     lsoa_codes: list[str]
     boroughs: list[str]
     tool_calls: list[ToolCallRecord]
+    # (10일 차) 이 답변에 쓴 OpenAI 토큰 합계(geoagent.usage). 모르면 키 자체가 없다(하위 호환).
+    usage: dict[str, Any] | None = None
+
+    @model_serializer(mode="wrap")
+    def _omit_empty_usage(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        data = handler(self)
+        if data.get("usage") is None:
+            data.pop("usage", None)
+        return data
 
 
 class AgentInfo(BaseModel):
@@ -77,7 +86,9 @@ def message_text(message: Any) -> str:
     )
 
 
-def chat_response(session_id: str, agent: str, state: dict[str, Any]) -> ChatResponse:
+def chat_response(
+    session_id: str, agent: str, state: dict[str, Any], usage: dict[str, Any] | None = None
+) -> ChatResponse:
     """그래프 최종 상태 → `/chat` 응답(= SSE `done` 이벤트 본문)."""
     messages = state.get("messages") or []
     return ChatResponse(
@@ -87,4 +98,5 @@ def chat_response(session_id: str, agent: str, state: dict[str, Any]) -> ChatRes
         lsoa_codes=state.get("lsoa_codes", []),
         boroughs=state.get("boroughs", []),
         tool_calls=[ToolCallRecord(**c) for c in state.get("tool_calls", [])],
+        usage=usage,
     )

@@ -64,6 +64,9 @@ class StreamingScriptedChatModel(ScriptedChatModel):
         else:
             text = response.content
             chunks = [AIMessageChunk(content=text[i:i + self.chunk_size]) for i in range(0, len(text), self.chunk_size)]
+        if response.usage_metadata:  # (10일 차) OpenAI stream_usage처럼 usage는 마지막 조각에만 붙인다
+            chunks[-1] = chunks[-1].model_copy(update={"usage_metadata": response.usage_metadata,
+                                                       "response_metadata": response.response_metadata})
         for chunk in chunks:
             if run_manager:
                 await run_manager.on_llm_new_token(chunk.content, chunk=ChatGenerationChunk(message=chunk))

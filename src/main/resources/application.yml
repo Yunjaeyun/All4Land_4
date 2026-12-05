@@ -35,6 +35,13 @@ geoagent:
     # 7일 차: 스트림 전체 제한 시간과 Spring ↔ AI 서버 내부 토큰
     stream-timeout: ${GEOAGENT_CHAT_STREAM_TIMEOUT:300s}            # 스트림이 열린 뒤 done/error까지 기다리는 최대 시간 (8일 차 실측 최대 196초)
     internal-token: ${GEOAGENT_INTERNAL_TOKEN:}                     # AI 서버의 GEOAGENT_INTERNAL_TOKEN과 같은 값. 비우면 보내지 않음(로컬)
+  # 10일 차: 토큰 사용량·대략 비용 표시 (AgentUsageProperties). 단가는 1M 토큰당 달러, 바뀌면 여기만 고친다
+  usage:
+    model: gpt-5-mini
+    input-price-per-1m: ${GEOAGENT_INPUT_PRICE_PER_1M:0.25}
+    cached-input-price-per-1m: ${GEOAGENT_CACHED_INPUT_PRICE_PER_1M:0.025}
+    output-price-per-1m: ${GEOAGENT_OUTPUT_PRICE_PER_1M:2.00}
+    daily-token-budget: ${GEOAGENT_DAILY_TOKEN_BUDGET:0}           # 사용자당 하루 토큰 예산(선택). 0이면 예산 막대 숨김, 질문을 막지는 않음
   # 7일 차: 숨긴(삭제한) 대화를 일정 기간 뒤 실제로 지운다 (AgentConversationPurger)
   conversations:
     purge-enabled: true

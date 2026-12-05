@@ -128,6 +128,27 @@ public class MemoryAgentConversationStore implements AgentConversationStore {
         return times == null ? 0 : times.stream().filter(t -> !t.isBefore(since)).count();
     }
 
+    /** 메모리 저장소는 남아 있는 대화(숨긴 것 포함)의 답변만 센다. 오래돼 버려진 대화의 토큰은 빠진다. */
+    @Override
+    public synchronized TokenTotals tokensSince(String loginId, Instant since) {
+        long input = 0, cached = 0, output = 0, answers = 0;
+        for (Entry entry : conversations.values()) {
+            if (!entry.owner.equals(loginId)) {
+                continue;
+            }
+            for (Message message : entry.messages) {
+                if (message.usage() == null || !ROLE_ASSISTANT.equals(message.role()) || message.createdAt().isBefore(since)) {
+                    continue;
+                }
+                input += message.usage().path("input_tokens").asLong(0);
+                cached += message.usage().path("cached_input_tokens").asLong(0);
+                output += message.usage().path("output_tokens").asLong(0);
+                answers++;
+            }
+        }
+        return new TokenTotals(input, cached, output, answers);
+    }
+
     @Override
     public synchronized int purgeDeletedBefore(Instant cutoff) {
         int before = conversations.size();

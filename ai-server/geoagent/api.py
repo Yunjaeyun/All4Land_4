@@ -21,6 +21,7 @@ from geoagent.registry import UnknownAgentError
 from geoagent.runtime import AgentRuntime, build_default_runtime, run_config
 from geoagent.schemas import AgentInfo, AgentList, ChatRequest, ChatResponse, chat_response
 from geoagent.streaming import sse_stream
+from geoagent.usage import UsageCollector, with_collector
 
 SSE_HEADERS = {
     "Cache-Control": "no-cache",
@@ -76,15 +77,16 @@ def create_app(runtime: AgentRuntime | None = None, settings: Settings | None = 
     @app.post("/chat", response_model=ChatResponse)
     async def chat(request: ChatRequest) -> ChatResponse:
         spec, graph, session_id = prepare(request)
-        config = run_config(spec.name, session_id)
+        usage = UsageCollector()
+        config = with_collector(run_config(spec.name, session_id), usage)
         state = await graph.ainvoke(await turn_input(graph, config, request.message, request.history), config)
-        return chat_response(session_id, spec.name, state)
+        return chat_response(session_id, spec.name, state, usage.summary(s.openai_model))
 
     @app.post("/chat/stream")
     async def chat_stream(request: ChatRequest) -> StreamingResponse:
         spec, graph, session_id = prepare(request)
         return StreamingResponse(
-            sse_stream(graph, spec.name, session_id, request.message, request.history),
+            sse_stream(graph, spec.name, session_id, request.message, request.history, s.openai_model),
             media_type="text/event-stream",
             headers=SSE_HEADERS,
         )

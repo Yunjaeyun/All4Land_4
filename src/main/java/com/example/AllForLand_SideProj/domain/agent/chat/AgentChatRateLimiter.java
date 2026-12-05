@@ -56,6 +56,26 @@ public class AgentChatRateLimiter {
         return 0;
     }
 
+    /** (10일 차) 지금 남은 횟수와, 다 썼으면 다시 되는 데까지 남은 초. 요청을 세지 않는다(사용량 표시용). */
+    public record Status(int limit, int remaining, long retryAfterSeconds) {
+    }
+
+    public synchronized Status status(String key) {
+        Instant now = clock.instant();
+        Deque<Instant> times = requests.get(key);
+        if (times == null) {
+            return new Status(limit, limit, 0);
+        }
+        prune(times, now);
+        int remaining = Math.max(0, limit - times.size());
+        long retry = 0;
+        if (remaining == 0) {
+            Duration wait = Duration.between(now, times.peekFirst().plus(WINDOW));
+            retry = Math.max(1, (wait.toMillis() + 999) / 1000);
+        }
+        return new Status(limit, remaining, retry);
+    }
+
     private static void prune(Deque<Instant> times, Instant now) {
         Instant cutoff = now.minus(WINDOW);
         while (!times.isEmpty() && !times.peekFirst().isAfter(cutoff)) {
