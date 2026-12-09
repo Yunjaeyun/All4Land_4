@@ -115,4 +115,21 @@ function parseSse(text) {
     return events;
 }
 
-module.exports = { QA_PREFIX, env, writeAllowed, aiAllowed, credentials, login, openMenu, waitForMapReady, apiInPage, cleanupRestaurants, parseSse };
+/**
+ * 두 번째 QA 계정(B)으로 따로 로그인해 fn(pageB)를 돌린다. 계정 B가 없으면 null을 돌려준다.
+ * 스모크가 만든 찜·맛집이 살아 있는 동안 "남의 데이터" 검사를 하려고 쓴다 (쓰기 횟수를 늘리지 않는다).
+ */
+async function withAccountB(browser, fn) {
+    const accountB = credentials("_B");
+    if (!accountB) return null;
+    const context = await browser.newContext();
+    try {
+        const pageB = await context.newPage();
+        await login(pageB, accountB);
+        return await fn(pageB);
+    } finally {
+        await context.close();
+    }
+}
+
+module.exports = { withAccountB, QA_PREFIX, env, writeAllowed, aiAllowed, credentials, login, openMenu, waitForMapReady, apiInPage, cleanupRestaurants, parseSse };

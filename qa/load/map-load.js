@@ -53,7 +53,8 @@ const scenarios = {
     browse: {
         executor: "ramping-vus",
         exec: "browse",
-        startVUs: 0,
+        // baseline은 1명으로 바로 시작한다. 0에서 시작하면 k6가 1분 동안 0→1로 올리느라 사용자가 끝에야 생겨 요청이 1개뿐이다 (2차 실행에서 확인)
+        startVUs: PROFILE === "baseline" ? 1 : 0,
         stages: STAGES[PROFILE],
         gracefulRampDown: "10s",
         gracefulStop: "15s"
@@ -75,6 +76,8 @@ export const options = {
     // 합격 기준 제안값. 근거는 README.md "합격 기준". 기준값(PROFILE=baseline)을 먼저 재고 조정한다.
     thresholds: {
         "http_req_failed{scenario:browse}": ["rate<0.01"],                        // 오류율 1% 미만
+        // 안전장치: 전체 오류율이 5%를 넘으면 k6가 스스로 멈춘다 (운영 서버 보호. 처음 20초는 표본이 적어 보지 않는다)
+        http_req_failed: [{ threshold: "rate<0.05", abortOnFail: true, delayAbortEval: "20s" }],
         "checks{scenario:browse}": ["rate>0.99"],
         "http_req_duration{kind:page}": ["p(95)<1500"],                           // 지도 HTML
         "http_req_duration{kind:search}": ["p(95)<2000", "p(99)<4000"],           // 숙소 검색 (PostGIS 조회)

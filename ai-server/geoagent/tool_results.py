@@ -67,6 +67,8 @@ def _success_summary(tool_name: str, data: Any) -> str:
         return f"자치구 {count}곳 비교"
     if tool_name == "search_accommodations":
         if count == 0:
+            if isinstance(data, dict) and data.get("emptyReason") == "no_accommodation_data":
+                return "숙소 자료가 없는 자치구"  # 필터 때문이 아니라 자료 자체가 없음 (결함 N-3)
             return "조건에 맞는 숙소 없음"
         return f"숙소 {count}개 찾음" + (f" (전체 {total}개)" if total and total > count else "")
     if tool_name == "get_lsoa_detail" and isinstance(data, dict):

@@ -26,6 +26,7 @@ from typing import Annotated, Any, TypedDict
 
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemMessage, ToolMessage
+from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.config import get_stream_writer
@@ -35,6 +36,7 @@ from pydantic import ValidationError
 
 from geoagent import timing
 from geoagent.agent_spec import AgentSpec
+from geoagent.llm_retry import ainvoke_with_retry
 from geoagent.tool_results import collect_highlights, summarize_tool_result
 
 LIMIT_REACHED_NOTE = (
@@ -111,13 +113,16 @@ def build_graph(
     def limit_of(state: AgentState) -> int:
         return state.get("tool_budget") or spec.max_tool_calls
 
-    async def agent(state: AgentState) -> dict[str, Any]:
+    async def agent(state: AgentState, config: RunnableConfig) -> dict[str, Any]:
         messages = [system, *state["messages"]]
         started = timing.now()
+        # 일시적인 LLM 오류(타임아웃·연결·5xx·rate limit)는 잠깐 쉬고 한 번만 다시 부른다(결함 N-1, llm_retry.py)
         if state.get("tool_call_count", 0) >= limit_of(state):
-            response = await llm.ainvoke([*messages, SystemMessage(content=LIMIT_REACHED_NOTE)])
+            response = await ainvoke_with_retry(
+                llm, [*messages, SystemMessage(content=LIMIT_REACHED_NOTE)], config, spec.name
+            )
         else:
-            response = await llm_with_tools.ainvoke(messages)
+            response = await ainvoke_with_retry(llm_with_tools, messages, config, spec.name)
         timing.log_llm(spec.name, "step", started, response)
         return {"messages": [response]}
 

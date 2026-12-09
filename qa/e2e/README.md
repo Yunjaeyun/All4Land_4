@@ -1,6 +1,6 @@
 # E2E 스모크 (Playwright)
 
-서버가 떠 있는 곳을 브라우저로 직접 눌러 보는 테스트다. **2026-12-09에 작성만 했고 실행하지 않았다**(문법 확인 `node --check`만 통과). 처음 돌릴 때 선택자가 어긋나면 `tests/helpers.js`와 각 스펙의 선택자를 화면에 맞춰 고친다.
+서버가 떠 있는 곳을 브라우저로 직접 눌러 보는 테스트다. **2026-12-09 QA 2차에서 운영 서버에 처음 돌렸다**(Edge 158, Playwright 1.65.2). 선택자는 고칠 곳이 없었다. 결과는 `docs/testing/qa-report-1209-phase2.md`.
 
 ```
  tests/guards.spec.js      읽기 전용 · 비용 없음   비로그인 401, CSRF 없음 403, 남의 대화·맛집 접근
@@ -15,6 +15,7 @@
 cd qa/e2e
 npm install                      # @playwright/test 하나만 받는다
 npx playwright install chromium  # 브라우저 약 150MB. Edge를 쓰려면 설치된 Edge를 그대로 쓴다(추가 설치 없음)
+# 내려받기가 막힌 망(cdn.playwright.dev 연결 시간 초과)에서는 QA_BROWSERS=msedge 로 설치된 Edge를 쓴다. 2차는 이렇게 돌렸다
 ```
 
 - 운영 VM(e2-micro) **안에서는 실행하지 않는다.** 브라우저가 메모리를 300MB 넘게 써서 서비스가 느려진다. 다른 PC에서 `BASE_URL`만 운영 주소로 준다.
@@ -26,10 +27,11 @@ npx playwright install chromium  # 브라우저 약 150MB. Edge를 쓰려면 설
 | --- | --- | --- |
 | `BASE_URL` | O | 대상 주소. 예: `http://<VM 외부 IP>` (기본 `http://localhost:8080`) |
 | `QA_LOGIN_ID`, `QA_PASSWORD` | 스모크에 필요 | **QA 전용 계정.** 개인 계정을 쓰지 않는다(찜·대화가 섞인다) |
-| `QA_LOGIN_ID_B`, `QA_PASSWORD_B` | 선택 | 두 번째 QA 계정. 있으면 "남의 데이터 접근" 검사를 한다 |
+| `QA_LOGIN_ID_B`, `QA_PASSWORD_B` | 선택 | 두 번째 QA 계정. 있으면 "남의 데이터 접근" 검사를 한다. 스모크 5·6번도 찜·맛집이 살아 있는 동안 B로 로그인해 "B의 찜 목록에 없음", "B가 지우면 403"을 본다(2차에서 추가) |
 | `QA_ALLOW_WRITE` | 선택 | `1`이면 찜·맛집 등록까지 한다. 없으면 그 두 단계는 건너뛴다 |
 | `QA_SKIP_AI` | 선택 | `1`이면 AI 질문을 보내지 않는다(OpenAI 비용 0) |
 | `QA_AI_QUESTION` | 선택 | AI 질문 문장. 기본 "가장 안전한 자치구 3곳은 어디야?"(빠른 경로) |
+| `QA_XSS_NAME` | 선택 | `1`이면 6번에서 맛집 이름 뒤에 `<img src=x onerror=…>`를 붙여, 글자 그대로 보이고 실행되지 않는지 함께 본다(보안 M-5-1). 맛집을 따로 더 만들지 않는다 |
 | `QA_KEEP_CONVERSATION` | 선택 | `1`이면 AI 대화를 지우지 않고 남긴다(남의 대화 접근 검사에 쓸 때) |
 | `QA_BROWSERS` | 선택 | `chromium`(기본), `msedge`, `webkit`, `firefox`를 쉼표로 |
 

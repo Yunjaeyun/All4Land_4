@@ -641,3 +641,201 @@ JS는 90개 그대로다(`custom-layer-ranking.test.cjs`의 기존 테스트 1�
 - **U-3·F-1의 실제 동시 요청, A-1의 실제 500 → 400, D-2·D-3의 실제 적재 결과**는 DB가 있어야 확인된다(2차).
 - **D-2·D-3 주제도 파일**: 파일의 표본 수·중앙값은 그대로다. 겹침이 없는 경계로 다시 만드는 일과 파일 재생성은 하지 않았다.
 - **보고서 관찰 5건**(U-5 아이디 대소문자 등)은 결함이 아니어서 고치지 않았다.
+
+---
+
+# 2026-12-09 회차 (2) — QA 2차에서 찾은 결함 3건 (N-1 · N-3 · N-5)
+
+- 날짜: 2026-12-09 · 브랜치 `jaewon3640/geoagent-day1` · 커밋 **하지 않음** · 운영에는 **배포되지 않음**
+- 근거: [qa-report-1209-phase2.md](qa-report-1209-phase2.md) 7장(새 결함 표), 5장(실패·주의 사례)
+- 확인 방법: 서버·Docker·실제 DB·OpenAI 없이 테스트 프레임워크 안에서만(가짜 LLM, 가짜 Spring). 바꾼 부분 테스트를 먼저 돌리고 전체 회귀는 마지막에 한 번.
+- 고치지 않은 것: N-2(부하 응답 시간, 다시 재야 함), N-4(순위 숫자·통화 기호, D-9와 함께 정할 일).
+
+## 14. 한눈에 보기
+
+| ID | 심각도 | 고친 파일 | 한 줄 | 새 테스트 |
+| --- | --- | --- | --- | --- |
+| N-1 | 중간 | `ai-server/geoagent/llm_retry.py`(새로), `graph.py`, `orchestrator.py`, `runtime.py`(주석) | LLM 호출이 일시적 오류로 실패하면 2초 뒤 한 번만 다시 부른다. 영구 오류·이미 답 글자가 나간 경우는 그대로 실패 | `tests/test_llm_retry.py` 39개 |
+| N-3 | 낮음 | `ai-server/geoagent/tools.py`, `tool_results.py`, `agents/accommodation-agent/SOUL.md`, `agents/geo-agent/SOUL.md` | 숙소 0건의 이유를 도구 결과(`emptyReason`)로 구분하고, 지침에 "자료가 없는 지역이라고 답한다"를 넣음 | `tests/test_empty_borough.py` 20개 |
+| N-5 | 낮음 | `RestaurantCreateRequest.java` | 위도·경도 범위 문구를 한국어로 | `RestaurantCreateRequestValidationTests` +17, `RestaurantApiIntegrationTests` 값 5개 |
+
+**전체 회귀 (수정 후 1회)**
+
+| 스위트 | 명령 | 실행 | 통과 | 실패 | 건너뜀 | 수정 전 (앞 회차) |
+| --- | --- | --- | --- | --- | --- | --- |
+| Spring | `./gradlew test --offline` | 471 | 468 | **0** | 3 (DB 필요, 앞 회차와 같은 3개) | 454 |
+| ai-server | `.venv/Scripts/python -m pytest` | 241 | 241 | **0** | 0 | 182 |
+| JS | `node --test src/test/js/*.test.cjs` | 90 | 90 | **0** | 0 | 90 |
+| **합계** | | **802** | 799 | **0** | 3 | 726 (통과 723, 건너뜀 3) |
+| 데이터 품질 (따로) | `pytest -c scripts/qa/pytest.ini scripts/qa` | 36 | 33 | **0** | xfail 3 (D-2, D-3, D-7 그대로) | 36 (33 + xfail 3) |
+
+늘어난 76개는 모두 이번 결함의 테스트다(Spring +17, ai-server +59). 기존 테스트의 기대를 바꾼 것은 1곳이다: `RestaurantApiIntegrationTests`의 위도 91 사례가 "문구는 보지 않음"에서 한국어 문구 확인으로 바뀌었다.
+
+---
+
+## 15. 결함별 기록
+
+### N-1 (중간) — 쉬다가 받은 첫 질문에서 `OpenAIAPIError`
+
+**먼저 확인한 것 — 이미 있는 재시도·타임아웃 설정**
+
+`runtime.py`의 `ChatOpenAI(timeout=60, max_retries=2)`가 이미 있었다. 이 값은 OpenAI SDK로 그대로 넘어가고, SDK는 408·409·429·5xx·연결 오류·타임아웃을 0.5초 → 1초 간격으로 두 번 더 보낸다(`openai/_base_client.py`의 `_should_retry`, `_constants.py`의 `INITIAL_RETRY_DELAY = 0.5`). 설정 자체는 틀린 곳이 없어 값은 바꾸지 않았다.
+
+화면에 나온 `OpenAIAPIError`는 langchain-openai가 **HTTP 5xx**(`openai.InternalServerError`)를 감싼 클래스다(`langchain_openai/chat_models/base.py`의 `_handle_openai_api_error`). 즉 운영에서 본 실패는 **SDK가 세 번 보내고도 5xx였던 경우**이고, "약 10초 뒤 실패"와도 맞는다. 다만 이것은 코드와 화면 문구로 추론한 것이고 운영 로그로 확인한 것은 아니다.
+
+SDK 재시도가 막지 못하는 두 가지:
+
+1. 간격이 짧다(합쳐 1.5초 남짓). 몇 초 이어지는 장애는 세 번 모두 실패한다.
+2. 요청을 보내는 단계에서만 다시 보낸다. HTTP 200으로 스트림이 열린 뒤 중간에 오는 오류(`OpenAIStreamServerError`)는 다시 보내지 않는다. 이 서버는 항상 스트리밍으로 LLM을 부른다.
+
+**고친 방법** — `ai-server/geoagent/llm_retry.py`(새로)의 `ainvoke_with_retry`를 전문 에이전트·단일 에이전트의 `agent` 노드(`graph.py`)와 오케스트레이터 노드(`orchestrator.py`)가 쓴다.
+
+```
+  llm.ainvoke(messages) ──성공──▶ 응답 (전과 같음)
+       │실패
+       ▼
+  일시적 오류인가?  ──아니오──▶ 그대로 던짐 (인증 401·권한 403·잘못된 요청 400·모델 없음 404·
+       │예                      문맥 초과·한도 소진 insufficient_quota·코드 버그)
+       ▼
+  이 시도에서 답 글자가 이미 나갔는가? ──예──▶ 그대로 던짐 (다시 부르면 같은 답이 화면에 두 번 나온다)
+       │아니오
+       ▼
+  첫 시도가 30초를 넘겼는가? ──예──▶ 그대로 던짐 (Spring 스트림 한도 300초, 이미 오래 기다림)
+       │아니오
+       ▼
+  로그 "llm retry agent=… error=…" → 2초 쉼 → llm.ainvoke 한 번 더
+       ├─ 성공 ──▶ 응답 (화면에는 실패가 보이지 않는다)
+       └─ 실패 ──▶ 그대로 던짐 → 전과 같은 처리 (전문 에이전트: agent_error, 스트림: error 이벤트)
+```
+
+| 구분 | 무엇을 | 근거 |
+| --- | --- | --- |
+| 다시 시도하는 오류 | langchain-core `ModelError` 중 `is_retryable`인 것: rate limit(429), 서버 오류(5xx, 스트림 중 `server_error`), 연결 오류, 타임아웃. 그리고 파이썬 `TimeoutError`·`ConnectionError`, `httpx.TransportError` | langchain-core가 공급자와 상관없이 붙여 주는 분류를 그대로 썼다. `openai`를 직접 import하지 않아 키 없이도 모듈이 뜬다 |
+| 다시 시도하지 않는 오류 | 인증·권한·잘못된 요청·모델 없음·문맥 초과, `insufficient_quota`, 그 밖의 예외 | 다시 보내도 결과가 같다 |
+| 대기 시간 | 2초 (`RETRY_DELAY_SECONDS`) | SDK가 이미 0.5초·1초를 쉬었으므로 그보다 길게. 길수록 사용자가 더 기다린다 |
+| 횟수 | 1번 | 과제 조건. LLM 호출 하나가 최악의 경우 OpenAI에 6번 간다(SDK 3번 × 2) |
+| 첫 시도 시간 한도 | 30초 (`MAX_FIRST_ATTEMPT_SECONDS`) | 타임아웃(60초 × SDK 3번)까지 다시 하면 Spring의 스트림 한도 300초를 넘는다. 운영에서 본 실패는 약 10초였다 |
+
+**과제 범위보다 넓힌 점**: 과제는 "전문 에이전트의 LLM 호출"이었지만 오케스트레이터 노드에도 같은 함수를 썼다. 11:51 KST 첫 질문이 화면에 `OpenAIAPIError`만 남기고 끝난 경로를 코드로 따라가 보면, 빠른 경로의 전문 에이전트 실패는 `agent_error`로 잡히고 그다음 **오케스트레이터 자신의 LLM 호출**이 실패해야 그 문구가 나온다. 전문 에이전트만 고치면 그 화면은 그대로 남는다.
+
+**사용량·비용이 두 번 세지지 않는지**: `UsageCollector`는 `on_llm_end`에서만 더한다. 실패한 시도는 `on_llm_error`로 끝나 더해지지 않고, 성공한 시도 하나만 `llm_calls`와 토큰에 잡힌다(테스트로 확인). 한 가지 한계: 스트림 중간에 끊긴 시도에서 OpenAI가 실제로 청구한 토큰은 사용량을 받지 못해 집계에 없다. 이것은 전에도 같았다.
+
+**넣은 데이터와 결과** (`ai-server/tests/test_llm_retry.py`, 가짜 LLM `FlakyChatModel`·`FlakyStreamingChatModel`)
+
+| 넣은 데이터 | 기대 | 결과 |
+| --- | --- | --- |
+| 질문 "가장 안전한 자치구 3곳은 어디야?", 치안 에이전트 LLM 1번째 시도가 서버 오류 / 타임아웃 / 연결 오류 / rate limit / `httpx.ConnectError`, 2번째부터 정상 | 2초 대기 1번, `agent_end ok=true` 1개, `error` 이벤트 없음, 답과 지도 강조 3곳, 로그에 `agent=safety-agent`와 오류 이름 | ✅ 5종 |
+| 도구를 고른 뒤 2번째 LLM 호출에서 서버 오류 1번 | 답이 나오고 도구는 다시 부르지 않음 | ✅ |
+| 보통 경로: 오케스트레이터 1번째 시도 서버 오류 + 위임받은 치안 에이전트 1번째 시도 타임아웃 | 각각 한 번씩 다시 불러 "종합 답" | ✅ |
+| 단일 에이전트(geo-agent) 1번째 시도 서버 오류 | `done` | ✅ |
+| 치안 에이전트가 **두 번 연속** 서버 오류 | 시도 2번에서 멈춤, 전과 같이 `agent_error` → 오케스트레이터가 답 | ✅ |
+| 단일 에이전트가 두 번 연속 `OpenAIAPIError` | `error` 이벤트 "답변을 만드는 중 오류가 발생했습니다 (OpenAIAPIError). …" (전과 같은 문구) | ✅ |
+| 인증 / 잘못된 요청 / 권한 / `insufficient_quota` / `RuntimeError` | 시도 1번, 대기 없음, `error` | ✅ 5종 |
+| 첫 시도가 시간 한도를 넘겨 타임아웃 | 다시 부르지 않음 | ✅ |
+| 스트리밍: 글자를 하나도 보내기 전에 실패 | 다시 불러 답이 한 번만 나옴 | ✅ |
+| 스트리밍: "Richmond upon "까지 보낸 뒤 실패 | 다시 부르지 않음. 화면 글자는 "Richmond upon " + 기존 안내 "답을 끝까지 만들지 못했습니다. …", "Richmond"는 1번 | ✅ |
+| 사용량: 4번 시도 중 2번 실패(서버 오류, 타임아웃) | 실패가 없을 때와 같은 값: `llm_calls` 2, 입력 2,000 · 출력 90 · 추론 30 | ✅ |
+| 분류: 일시적 8종 / 영구 10종 / langchain-openai의 실제 클래스 10종(`OpenAIAPIError` 포함) | 다시 시도 / 안 함 / 같은 규칙 | ✅ |
+
+재시도 판단 줄을 일부러 지워 보면 13개가 실패하고, "이미 글자가 나갔으면 안 함" 조건만 지우면 1개가 실패한다(테스트가 실제로 그 동작을 본다는 확인. 확인 뒤 되돌렸다).
+
+### N-3 (낮음) — 숙소가 없는 자치구를 물으면 "필터를 완화하라"고 답함
+
+**원인**: 숙소 검색 도구는 0건일 때 `{"total": 0, "items": []}`만 돌려줬다. "조건이 까다로워서 0건"과 "그 자치구에 숙소 자료가 아예 없어서 0건"(숙소 자료는 33개 자치구 중 15곳에만 있다, D-4)을 구분할 단서가 없었고, 숙소 에이전트 지침에는 "0개면 가격 조건을 완화해서 한 번 더 찾는다"만 있었다.
+
+**고친 방법**
+
+1. **도구 결과** (`tools.py`의 `_explain_empty_borough`): `search_accommodations`에 `borough`를 줬고 `total`이 0이면 결과에 이유를 붙인다.
+
+   ```
+   search_accommodations(borough=…, 조건들) → total 0
+        │
+        ▼
+   자치구 이름이 33개 목록에 있는가? ──아니오──▶ emptyReason: unknown_borough ("이름을 확인해 다시 호출")
+        │예
+        ▼
+   다른 조건(가격·방 유형·인원·LSOA 등)이 있었나?
+        ├─ 없음 ──▶ 자치구 전체가 0건 ──────────────────────────┐
+        └─ 있음 ──▶ 자치구만으로 한 번 더 조회(size=1)             │
+                     ├─ 실패 ──▶ 아무것도 붙이지 않음(전과 같음)   │
+                     ├─ total 0 ─────────────────────────────────┤
+                     │                                           ▼
+                     │                emptyReason: no_accommodation_data, boroughTotal: 0
+                     │                note: "Sutton 자치구에는 숙소 자료가 한 건도 없습니다(조건과 무관). …
+                     │                       다시 호출하지 말고 \"Sutton은(는) 숙소 자료가 없는 지역입니다\"라고 답하세요."
+                     └─ total N>0 ──▶ emptyReason: no_match_for_filters, boroughTotal: N
+                                      note: "Camden 자치구에는 숙소 자료가 902건 있지만 지금 조건에 맞는 숙소는 없습니다. …"
+   ```
+
+   자치구 목록을 코드에 적어 두지 않고 그때 Spring에 물어본다(숙소를 다시 적재해도 맞는다). 추가 요청은 0건이고 다른 조건이 있을 때만 1번이다. 결과가 있거나 자치구를 지정하지 않은 검색은 전과 한 글자도 다르지 않다.
+2. **도구 설명**: `emptyReason`의 두 값이 무슨 뜻인지 한 문장을 더했다.
+3. **화면 단계 문구** (`tool_results.py`): 자료가 없는 자치구면 "조건에 맞는 숙소 없음" 대신 "숙소 자료가 없는 자치구".
+4. **지침** (`agents/accommodation-agent/SOUL.md`): "0개면 가격 조건을 완화" 한 줄을 `emptyReason`별 세 줄로 바꿨다 — `no_accommodation_data`면 "○○은(는) 숙소 자료가 없는 지역입니다."라고 답하고 필터 완화·LSOA별 재조회를 권하지 않으며 다시 검색하지 않는다 / `no_match_for_filters`면 전처럼 가격 조건부터 완화 / `unknown_borough`면 이름을 고쳐 한 번만. `## Never`에도 한 줄. 같은 도구를 쓰는 `agents/geo-agent/SOUL.md`에도 한 줄을 넣었다.
+
+**넣은 데이터와 결과** (`ai-server/tests/test_empty_borough.py`, 가짜 Spring: Sutton 0건, Camden 902건이고 `maxPrice` < 50이면 0건)
+
+| 넣은 데이터 | 기대 | 결과 |
+| --- | --- | --- |
+| `borough=Sutton, size=3` | `no_accommodation_data`, `boroughTotal` 0, 안내에 "숙소 자료가 없는 지역", "완화하면 결과가 나올 수 있습니다" 없음, Spring 요청 1번 | ✅ |
+| `Sutton` + `maxPrice=100` / 방 유형·인원·정렬 / 소문자 `sutton` + 슈퍼호스트 / `" Sutton "` + LSOA 코드 | 같은 판정, Spring 요청 2번(두 번째는 `borough`와 `size=1`만) | ✅ 4종 |
+| `borough=Camden, maxPrice=10` | `no_match_for_filters`, `boroughTotal` 902, 안내에 "완화하면 결과가 나올 수 있습니다" | ✅ |
+| `borough=Suton` (오타) | `unknown_borough`, "자료가 없는 지역"이라고 하지 않음 | ✅ |
+| `Camden`(결과 있음), `Camden`+`maxPrice=100`, 자치구 없음, LSOA 코드만 0건, 인자 없음 | 붙는 것 없음, 요청 1번 | ✅ 5종 |
+| 확인 요청이 500 / 404 / 400 | 원래 결과 그대로 | ✅ 3종 |
+| Spring이 400 | `invalid_parameters` 그대로 | ✅ |
+| 화면 단계 문구 | Sutton "숙소 자료가 없는 자치구" / Camden + 조건 "조건에 맞는 숙소 없음", 지도 강조 없음 | ✅ |
+| 지침·도구 설명 | 새 문구가 있고 옛 한 줄은 없음 | ✅ |
+| "Sutton 숙소 3개 보여줘" (빠른 경로 → 숙소 에이전트) | 화면 단계 "숙소 자료가 없는 자치구", 숙소 에이전트 LLM이 답을 쓸 때 받는 도구 결과에 `no_accommodation_data`와 안내 | ✅ |
+
+**확인하지 못한 것**: 실제 모델이 이 결과와 지침을 읽고 "자료가 없는 지역"이라고 답하는지는 OpenAI를 부르지 않아 보지 못했다. 테스트는 "모델에게 그 정보가 전달된다"까지다. 배포 뒤 `qa/ai-eval`의 Q30을 다시 보내 답 문구를 확인해야 한다.
+
+### N-5 (낮음) — 위도·경도 범위 오류 문구가 영어
+
+**원인**: `RestaurantCreateRequest`의 `@DecimalMin("-90") @DecimalMax("90")`(경도는 ±180)에 `message`가 없어 Bean Validation 기본 문구 "must be less than or equal to 90"이 그대로 나갔다.
+
+**고친 코드** — `src/main/java/.../restaurant/dto/RestaurantCreateRequest.java`
+
+```java
+// 전
+@DecimalMin("-90") @DecimalMax("90")
+// 후 (경도도 같은 방식: LONGITUDE_RANGE, ±180)
+@DecimalMin(value = "-90", message = LATITUDE_RANGE)
+@DecimalMax(value = "90", message = LATITUDE_RANGE)
+...
+static final String LATITUDE_RANGE = "위도는 -90~90 사이로 입력해 주세요.";
+static final String LONGITUDE_RANGE = "경도는 -180~180 사이로 입력해 주세요.";
+```
+
+평점의 "평점은 0~5 사이로 입력해 주세요."와 같은 말투다. 범위 값은 바꾸지 않았다.
+
+| 넣은 데이터 | 기대 | 결과 |
+| --- | --- | --- |
+| 위도 `90.00000001`, `-90.00000001`, `91`, `-999` | 문구 하나만: "위도는 -90~90 사이로 입력해 주세요." | ✅ |
+| 경도 `180.00000001`, `-180.00000001`, `181`, `-999` | 문구 하나만: "경도는 -180~180 사이로 입력해 주세요." | ✅ |
+| 위도 `90`, `-90`, `89.99999999`, `-89.99999999`, `90.000` / 경도 `180`, `-180`, `179.99999999`, `-179.99999999` | 통과 | ✅ 9종 |
+| API `POST /api/restaurants` 위도 `91`, `90.00000001`, `-90.00000001` / 경도 `180.00000001`, `-180.00000001` | 400 + 위 문구 | ✅ 5종 |
+
+---
+
+## 16. 바뀐 파일
+
+| 구분 | 파일 |
+| --- | --- |
+| 앱 코드 (ai-server, 새로) | `ai-server/geoagent/llm_retry.py` |
+| 앱 코드 (ai-server, 고침) | `ai-server/geoagent/graph.py`, `orchestrator.py`, `runtime.py`(주석 한 줄), `tools.py`, `tool_results.py` |
+| 에이전트 지침 | `ai-server/agents/accommodation-agent/SOUL.md`, `ai-server/agents/geo-agent/SOUL.md` |
+| 앱 코드 (Spring) | `src/main/java/.../domain/restaurant/dto/RestaurantCreateRequest.java` |
+| 테스트 (새로) | `ai-server/tests/test_llm_retry.py`, `ai-server/tests/test_empty_borough.py` |
+| 테스트 (고침) | `ai-server/tests/fakes.py`(가짜 LLM 2개 추가), `RestaurantCreateRequestValidationTests.java`, `RestaurantApiIntegrationTests.java` |
+| 문서 | `docs/testing/defect-fix-log.md`(이 회차), `docs/testing/qa-report-1209-phase2.md`(결함 표 상태 열) |
+
+`pyproject.toml`, `build.gradle`, `qa/`, `scripts/qa/`는 바꾸지 않았다. 새 의존성은 없다(`httpx`·`langchain-core`는 이미 쓰는 것).
+
+## 17. 남은 점
+
+- **N-1의 원인은 여전히 모른다.** 이번 수정은 "일시적인 오류였다면 한 번 더 해 본다"이지 원인을 없앤 것이 아니다. 운영에서는 11:51과 11:53(두 번)에 걸쳐 약 3분 동안 실패가 이어졌고 매번 SDK가 이미 세 번씩 보낸 뒤였다. 그렇게 오래 이어지는 장애라면 **2초 뒤 한 번 더 해도 같은 결과였을 수 있다.** VM의 ai-server 로그(qa-report-1209-phase2.md 10장 1번)에서 02:51~02:54 UTC의 `specialist safety-agent failed` 스택을 봐야 한다. 치안 에이전트만 실패하고 1분 뒤 숙소 에이전트는 성공한 점은 "OpenAI 전체 장애"와 잘 맞지 않는다.
+- **N-1 배포 뒤 볼 것**: ai-server 로그의 `llm retry agent=…` 줄. 이 줄이 자주 보이면 원인을 따로 찾아야 하고, 이 줄 뒤에도 실패가 이어지면 대기 시간·횟수를 다시 정한다.
+- **N-1 대기 시간**: 다시 시도하는 질문은 답이 2초 + 한 번의 호출 시간만큼 늦어진다. 실패한 시도가 OpenAI에서 과금됐다면(스트림 중간 실패) 그 토큰은 집계에 없다.
+- **N-1 하루 질문 수**: 실패한 질문도 하루 질문 수를 줄이는 동작은 그대로다(Spring 쪽, 이번 범위 밖).
+- **N-3**: 실제 모델의 답 문구는 배포 뒤 Q30으로 확인한다. LSOA 코드만 지정해 0건인 경우와 오케스트레이터가 두 분야 답을 합칠 때의 문구는 손대지 않았다.
+- **N-5**: 화면은 지도 클릭으로만 좌표를 넣어 이 문구를 볼 일이 거의 없다. API를 직접 부르는 경우의 문구다.

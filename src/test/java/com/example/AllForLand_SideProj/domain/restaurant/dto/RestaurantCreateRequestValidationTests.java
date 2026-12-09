@@ -81,6 +81,34 @@ class RestaurantCreateRequestValidationTests {
         assertEquals(valid, invalidFields(with(field, new BigDecimal(value))).isEmpty());
     }
 
+    /** 결함 N-5 회귀(수정됨): 범위 밖 위도·경도는 한국어 문구 하나만 낸다(전에는 영어 기본 문구 "must be less than or equal to 90"). */
+    @ParameterizedTest(name = "{0} = {1} → {2}")
+    @CsvSource({
+            "latitude, 90.00000001, 위도는 -90~90 사이로 입력해 주세요.",
+            "latitude, -90.00000001, 위도는 -90~90 사이로 입력해 주세요.",
+            "latitude, 91, 위도는 -90~90 사이로 입력해 주세요.",
+            "latitude, -999, 위도는 -90~90 사이로 입력해 주세요.",
+            "longitude, 180.00000001, 경도는 -180~180 사이로 입력해 주세요.",
+            "longitude, -180.00000001, 경도는 -180~180 사이로 입력해 주세요.",
+            "longitude, 181, 경도는 -180~180 사이로 입력해 주세요.",
+            "longitude, -999, 경도는 -180~180 사이로 입력해 주세요.",
+    })
+    void n5_outOfRangeCoordinatesHaveKoreanMessages(String field, String value, String message) {
+        var violations = VALIDATOR.validate(with(field, new BigDecimal(value)));
+        assertEquals(java.util.List.of(message), violations.stream().map(ConstraintViolation::getMessage).toList());
+        assertEquals(Set.of(field), invalidFields(with(field, new BigDecimal(value))));
+    }
+
+    /** N-5: 경계 안쪽 값(±90, ±180, 바로 안쪽)에는 범위 문구가 나오지 않는다. */
+    @ParameterizedTest(name = "{0} = {1} 통과")
+    @CsvSource({
+            "latitude, 90", "latitude, -90", "latitude, 89.99999999", "latitude, -89.99999999", "latitude, 90.000",
+            "longitude, 180", "longitude, -180", "longitude, 179.99999999", "longitude, -179.99999999",
+    })
+    void n5_coordinatesOnTheBoundaryPass(String field, String value) {
+        assertEquals(Set.of(), invalidFields(with(field, new BigDecimal(value))));
+    }
+
     @Test
     void requiredFieldsRejectNullEmptyAndAsciiBlank() {
         for (String blank : new String[]{null, "", "   ", "\t\n"}) {

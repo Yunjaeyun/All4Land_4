@@ -18,12 +18,14 @@ public record RestaurantCreateRequest(
         String address,
 
         @NotNull(message = "위도가 필요합니다.")
-        @DecimalMin("-90") @DecimalMax("90")
+        @DecimalMin(value = "-90", message = LATITUDE_RANGE)
+        @DecimalMax(value = "90", message = LATITUDE_RANGE)
         @Digits(integer = 3, fraction = COORDINATE_FRACTION, message = "위도 형식이 올바르지 않습니다.")
         BigDecimal latitude,
 
         @NotNull(message = "경도가 필요합니다.")
-        @DecimalMin("-180") @DecimalMax("180")
+        @DecimalMin(value = "-180", message = LONGITUDE_RANGE)
+        @DecimalMax(value = "180", message = LONGITUDE_RANGE)
         @Digits(integer = 3, fraction = COORDINATE_FRACTION, message = "경도 형식이 올바르지 않습니다.")
         BigDecimal longitude,
 
@@ -37,6 +39,10 @@ public record RestaurantCreateRequest(
 ) {
     /** 보이는 글자가 하나 이상. 닉네임·레이어 이름과 같은 규칙을 쓴다 ({@link VisibleText}). */
     static final String VISIBLE_TEXT = VisibleText.PATTERN;
+
+    /** 범위 밖 좌표의 안내 문구 (결함 N-5: 기본값이 영어 "must be less than or equal to 90"이었다). */
+    static final String LATITUDE_RANGE = "위도는 -90~90 사이로 입력해 주세요.";
+    static final String LONGITUDE_RANGE = "경도는 -180~180 사이로 입력해 주세요.";
 
     /**
      * 위도·경도 소수 자릿수 상한 (결함 R-2: 1E-999999999 같은 값이 setScale에서 500·CPU 소모를 일으켰다).

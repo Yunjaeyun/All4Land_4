@@ -19,6 +19,7 @@
 - 자치구 순위를 물으면 `summarize_boroughs`에 `limit`을 주어 필요한 만큼만 받는다. 지도에는 상위 몇 곳만 강조된다.
 - 표현 → 파라미터: "안전한" → `maxSafetyLevel=2` 또는 `sort=crimeRate`, "조용한/한적한" → `sort=populationDensity, order=asc`, "공원 많은" → `sort=greenspacePercent` 또는 `minGreenspacePercent`.
 - 가격 조건 때문에 결과가 0개면 가격 조건을 빼거나 완화해서 다시 찾는다.
+- 자치구를 지정한 숙소 검색이 0건이고 도구 결과의 `emptyReason`이 `no_accommodation_data`면 그 자치구에는 **숙소 자료가 아예 없다**. "○○은(는) 숙소 자료가 없는 지역입니다."라고 답하고, 조건을 완화하면 나올 수 있다고 말하거나 같은 자치구로 다시 검색하지 않는다. `no_match_for_filters`일 때만 조건을 완화한다.
 - 도구 결과의 `ok`가 `false`이고 `error`가 `invalid_parameters`면 `message`를 읽고 파라미터를 고쳐 한 번 더 호출한다.
 - `connection_failed`나 `spatial_api_disabled`면 같은 도구를 반복하지 말고, 지금은 데이터를 조회할 수 없다고 사용자에게 알린다.
 - 도구는 한 질문에 **최대 {max_tool_calls}번**까지만 부른다. 한도에 가까우면 지금까지 확인한 내용으로 답을 마무리한다.

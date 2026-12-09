@@ -82,6 +82,52 @@ class FailingChatModel(ScriptedChatModel):
         raise RuntimeError("upstream LLM unavailable")
 
 
+class FlakyChatModel(ScriptedChatModel):
+    """정해 둔 시도에서만 예외를 던지는 가짜 LLM (일시적인 OpenAI 오류 흉내, 결함 N-1).
+
+    errors[i]가 예외면 i번째 시도(0부터)는 그 예외를 던지고 `responses`를 쓰지 않는다. None이거나 목록을 넘으면 정상 응답.
+    `attempts`는 실패한 시도까지 센 호출 수, `calls`는 성공한 호출만이다.
+    """
+
+    errors: list[Any] = []
+    _attempts: int = PrivateAttr(default=0)
+
+    def _next_error(self) -> Any:
+        attempt = self._attempts
+        self._attempts += 1
+        return self.errors[attempt] if attempt < len(self.errors) else None
+
+    def _generate(self, messages, stop=None, run_manager=None, **kwargs: Any) -> ChatResult:  # noqa: ANN001
+        error = self._next_error()
+        if error is not None:
+            raise error
+        return super()._generate(messages, stop=stop, run_manager=run_manager, **kwargs)
+
+    @property
+    def attempts(self) -> int:
+        return self._attempts
+
+
+class FlakyStreamingChatModel(FlakyChatModel, StreamingScriptedChatModel):
+    """스트리밍 중에 실패하는 가짜 LLM. 실패하는 시도는 `partial`의 글자 조각을 먼저 보낸 뒤 예외를 던진다
+    (빈 목록이면 한 글자도 보내기 전에 실패)."""
+
+    partial: list[str] = []
+
+    async def _astream(self, messages, stop=None, run_manager=None, **kwargs: Any):  # noqa: ANN001
+        error = self._next_error()
+        if error is None:
+            async for chunk in StreamingScriptedChatModel._astream(self, messages, stop, run_manager, **kwargs):
+                yield chunk
+            return
+        for text in self.partial:
+            chunk = AIMessageChunk(content=text)
+            if run_manager:
+                await run_manager.on_llm_new_token(text, chunk=ChatGenerationChunk(message=chunk))
+            yield ChatGenerationChunk(message=chunk)
+        raise error
+
+
 def run(coro):
     """동기 테스트에서 코루틴 하나를 실행한다 (pytest-asyncio 없이)."""
     return asyncio.run(coro)

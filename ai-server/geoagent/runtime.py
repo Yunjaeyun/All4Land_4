@@ -94,7 +94,7 @@ def build_default_runtime(settings: Settings) -> AgentRuntime:
             model=spec.model or settings.openai_model,
             api_key=settings.openai_api_key,
             timeout=60,
-            max_retries=2,
+            max_retries=2,  # SDK 재시도(요청 단계, 0.5초·1초 간격). 그 뒤에도 일시적 오류면 llm_retry.py가 2초 뒤 한 번 더 부른다(N-1)
             stream_usage=True,  # 9일 차: 스트리밍 중에도 토큰 사용량(추론 토큰 포함)을 받아 timing 로그에 쓴다
             **options,
         )

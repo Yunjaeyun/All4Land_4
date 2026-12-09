@@ -38,6 +38,15 @@ ACCOMMODATION_FIELDS = (
 )
 
 
+# 숙소 검색이 0건일 때 이유를 구분해 결과의 `emptyReason`에 넣는다 (QA 2차 결함 N-3).
+# 숙소 자료는 33개 자치구 중 일부에만 있다. 자료가 없는 자치구(예: Sutton)는 필터를 완화해도 0건이다.
+EMPTY_NO_DATA = "no_accommodation_data"  # 그 자치구에 숙소 자료가 아예 없음
+EMPTY_FILTERS = "no_match_for_filters"  # 자치구에 숙소는 있지만 지금 조건에 맞는 것이 없음
+EMPTY_UNKNOWN_BOROUGH = "unknown_borough"  # 자치구 이름이 목록에 없음(오타 등)
+_BOROUGH_NAMES = {name.lower(): name for name in LONDON_BOROUGHS}
+_NOT_FILTERS = ("borough", "sort", "size")  # 결과 수를 줄이지 않는 인자
+
+
 # ---- 파라미터 스키마 ------------------------------------------------------------
 
 
@@ -140,6 +149,49 @@ def _trim_accommodations(result: ToolResult) -> ToolResult:
     return {"ok": True, "data": data}
 
 
+async def _explain_empty_borough(client: SpatialApiClient, args: dict[str, Any], result: ToolResult) -> ToolResult:
+    """자치구를 지정한 숙소 검색이 0건이면 이유(`emptyReason`)와 LLM이 읽을 안내(`note`)를 붙인다.
+
+    다른 조건이 함께 있으면 자치구만으로 한 번 더 물어(size=1) 자치구 전체 숙소 수를 확인한다.
+    확인 요청이 실패하면 아무것도 붙이지 않는다(원래 결과 그대로).
+    """
+    borough = str(args.get("borough") or "").strip()
+    if not result.get("ok") or not borough or result["data"].get("total") != 0:
+        return result
+    data = dict(result["data"])
+    known = _BOROUGH_NAMES.get(borough.lower())
+    if known is None:
+        data["emptyReason"] = EMPTY_UNKNOWN_BOROUGH
+        data["note"] = (
+            f"'{borough}'은(는) 런던 자치구 이름 목록에 없습니다. 영문 자치구 이름(예: Camden)을 확인해 다시 호출하세요."
+        )
+        return {"ok": True, "data": data}
+
+    borough_total = 0
+    if any(value is not None for key, value in args.items() if key not in _NOT_FILTERS):
+        probe = await client.search_accommodations({"borough": borough, "size": 1})
+        total = probe["data"].get("total") if probe.get("ok") and isinstance(probe.get("data"), dict) else None
+        if not isinstance(total, int):
+            return result
+        borough_total = total
+
+    data["boroughTotal"] = borough_total
+    if borough_total == 0:
+        data["emptyReason"] = EMPTY_NO_DATA
+        data["note"] = (
+            f"{known} 자치구에는 숙소 자료가 한 건도 없습니다(조건과 무관). 숙소 자료는 런던 자치구 중 일부에만 있습니다. "
+            "조건을 완화하거나 LSOA별로 다시 조회해도 결과가 나오지 않으니 다시 호출하지 말고, "
+            f"\"{known}은(는) 숙소 자료가 없는 지역입니다\"라고 답하세요."
+        )
+    else:
+        data["emptyReason"] = EMPTY_FILTERS
+        data["note"] = (
+            f"{known} 자치구에는 숙소 자료가 {borough_total}건 있지만 지금 조건에 맞는 숙소는 없습니다. "
+            "조건(가격·방 유형·인원 등)을 완화하면 결과가 나올 수 있습니다."
+        )
+    return {"ok": True, "data": data}
+
+
 def build_tools(client: SpatialApiClient) -> list[BaseTool]:
     # 도구는 모두 비동기(coroutine)다. 그래프는 `ainvoke`로 부르고, 동기 `invoke`는 지원하지 않는다.
     async def get_indicator_definitions() -> str:
@@ -155,7 +207,8 @@ def build_tools(client: SpatialApiClient) -> list[BaseTool]:
         return to_tool_content(await client.boroughs(kwargs))
 
     async def search_accommodations(**kwargs: Any) -> str:
-        return to_tool_content(_trim_accommodations(await client.search_accommodations(kwargs)))
+        result = _trim_accommodations(await client.search_accommodations(kwargs))
+        return to_tool_content(await _explain_empty_borough(client, kwargs, result))
 
     return [
         StructuredTool.from_function(
@@ -201,7 +254,9 @@ def build_tools(client: SpatialApiClient) -> list[BaseTool]:
             name="search_accommodations",
             description=(
                 "Airbnb 숙소를 LSOA 코드·자치구·가격·방 유형·인원·침실 수·슈퍼호스트·치안 등급·만족도로 검색한다. "
-                "동네를 정한 뒤 그 안의 숙소를 찾을 때 쓴다. 숙소 이름은 실제 이름이 아니라 '자치구 · 방 유형 · 침실 수' 형식이다."
+                "동네를 정한 뒤 그 안의 숙소를 찾을 때 쓴다. 숙소 이름은 실제 이름이 아니라 '자치구 · 방 유형 · 침실 수' 형식이다. "
+                "자치구를 지정했는데 0건이면 결과의 emptyReason을 본다: no_accommodation_data는 그 자치구에 숙소 자료가 아예 없다는 뜻이고"
+                "(조건을 완화해도 0건), no_match_for_filters는 숙소는 있지만 조건에 맞는 것이 없다는 뜻이다."
             ),
             args_schema=SearchAccommodationsArgs,
         ),

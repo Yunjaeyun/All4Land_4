@@ -6,7 +6,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { test, expect } = require("@playwright/test");
-const { QA_PREFIX, env, writeAllowed, aiAllowed, credentials, login, openMenu, waitForMapReady, cleanupRestaurants, parseSse } = require("./helpers");
+const { QA_PREFIX, env, writeAllowed, aiAllowed, credentials, login, openMenu, waitForMapReady, cleanupRestaurants, parseSse, apiInPage, withAccountB } = require("./helpers");
 
 const account = credentials();
 // 빠른 경로(치안 에이전트 하나)로 가는 질문이라 싸고 빠르다. 자치구 3곳이 지도에 강조된다.
@@ -104,7 +104,7 @@ test.describe.serial("스모크: 주요 기능 한 바퀴", () => {
         await expect(first.locator(".acc-dots")).toContainText("●");
     });
 
-    test("5. 숙소를 찜하고 해제한다", async () => {
+    test("5. 숙소를 찜하고 해제한다", async ({ browser }) => {
         test.skip(!writeAllowed(), "QA_ALLOW_WRITE=1일 때만 찜을 바꿉니다 (DB에 기록이 남는 동작).");
         const scopeFavorites = page.locator("#accommodation-scope-favorites");
         await expect(scopeFavorites, "로그인 상태면 '찜한 숙소' 버튼이 켜져 있다").toBeEnabled();
@@ -121,6 +121,19 @@ test.describe.serial("스모크: 주요 기능 한 바퀴", () => {
         await expect(heart).toHaveAttribute("aria-pressed", "true");
         await expect(heart).toHaveAttribute("aria-label", `${name} 찜 해제`);
         await expect(page.locator("#accommodation-message")).toBeHidden();
+
+        // 계정 B가 있으면: A의 찜이 B의 찜 목록에 섞이지 않는다 (보안 M-4-8)
+        const mineA = await apiInPage(page, "GET", "/api/accommodations/favorites");
+        expect(mineA.status).toBe(200);
+        const favoriteIdsA = (Array.isArray(mineA.body) ? mineA.body : (mineA.body.items || [])).map((item) => item.id);
+        expect(favoriteIdsA.length, "A의 찜 목록에 방금 찜한 숙소가 있다").toBeGreaterThan(0);
+        const favoritesB = await withAccountB(browser, (pageB) => apiInPage(pageB, "GET", "/api/accommodations/favorites"));
+        if (favoritesB) {
+            expect(favoritesB.status).toBe(200);
+            const idsB = (Array.isArray(favoritesB.body) ? favoritesB.body : (favoritesB.body.items || [])).map((item) => item.id);
+            expect(idsB.filter((id) => favoriteIdsA.includes(id)), "B의 찜 목록에 A의 찜이 없다").toEqual([]);
+            console.log(`[찜] A의 찜 ${JSON.stringify(favoriteIdsA)} · B의 찜 ${JSON.stringify(idsB)}`);
+        }
 
         // '찜한 숙소' 범위에 나타난다
         await Promise.all([
@@ -142,9 +155,10 @@ test.describe.serial("스모크: 주요 기능 한 바퀴", () => {
         await expect(page.locator(`#accommodation-list button.acc-fav[aria-label="${name} 찜하기"]`).first()).toBeVisible();
     });
 
-    test("6. 맛집을 등록하고 삭제한다", async () => {
+    test("6. 맛집을 등록하고 삭제한다", async ({ browser }) => {
         test.skip(!writeAllowed(), "QA_ALLOW_WRITE=1일 때만 맛집을 등록합니다 (운영 DB에 쓰는 동작).");
-        const name = `${QA_PREFIX} ${new Date().toISOString().replace(/[-:.TZ]/g, "").slice(0, 14)}`;
+        // QA_XSS_NAME=1이면 이름에 HTML을 넣어 글자 그대로 보이는지 함께 본다 (보안 M-5-1, 지난 보고서 SEC-2). 실행되면 window.__qaXss가 생긴다
+        const name = `${QA_PREFIX} ${new Date().toISOString().replace(/[-:.TZ]/g, "").slice(0, 14)}${env("QA_XSS_NAME") === "1" ? " <img src=x onerror=window.__qaXss=1>" : ""}`;
         await openMenu(page, "restaurant");
         const addButton = page.locator("#restaurant-add");
         await expect(addButton).toBeEnabled({ timeout: 30_000 });
@@ -196,6 +210,26 @@ test.describe.serial("스모크: 주요 기능 한 바퀴", () => {
         const info = page.locator(".restaurant-info");
         await expect(info.locator(".ri-safety")).toContainText(/치안 [1-5]등급/);
         await expect(info.locator(".ri-author")).toContainText("등록자");
+
+        // 계정 B가 있으면: B는 A의 맛집을 지울 수 없고 B의 '내 맛집'에 없다 (S-2, 보안 M-4-5)
+        const created = (await apiInPage(page, "GET", "/api/restaurants?scope=mine")).body.find((item) => item.name === name);
+        expect(created, "방금 만든 맛집이 A의 '내 맛집' API에 있다").toBeTruthy();
+        const other = await withAccountB(browser, async (pageB) => ({
+            remove: await apiInPage(pageB, "DELETE", `/api/restaurants/${created.id}`),
+            mine: await apiInPage(pageB, "GET", "/api/restaurants?scope=mine"),
+            all: await apiInPage(pageB, "GET", "/api/restaurants?scope=all")
+        }));
+        if (other) {
+            expect(other.remove.status, "B가 A의 맛집을 지우면 403").toBe(403);
+            expect((other.mine.body || []).some((item) => item.id === created.id), "B의 '내 맛집'에 A의 맛집이 없다").toBeFalsy();
+            const seen = (other.all.body || []).find((item) => item.id === created.id);
+            expect(seen, "B의 전체 목록에는 A의 맛집이 보인다").toBeTruthy();
+            expect(seen.mine, "B에게는 mine=false").toBeFalsy();
+            console.log(`[맛집] id ${created.id}: B의 삭제 → ${other.remove.status}, B의 전체 목록 mine=${seen.mine}`);
+        }
+        // HTML이 든 이름이 실행되지 않았다 (목록·정보창을 그린 뒤)
+        expect(await page.evaluate(() => window.__qaXss), "맛집 이름의 HTML이 실행되면 안 된다").toBeUndefined();
+        await expect(page.locator("#restaurant-list img[src='x'], .restaurant-info img[src='x']")).toHaveCount(0);
 
         // '내 맛집'에도 나온다
         await page.locator("#restaurant-scope-mine").click();

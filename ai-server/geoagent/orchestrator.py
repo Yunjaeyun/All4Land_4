@@ -40,6 +40,7 @@ from typing import Annotated, Any, Literal, TypedDict
 
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, AIMessageChunk, AnyMessage, HumanMessage, SystemMessage, ToolMessage
+from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool, StructuredTool
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.config import get_stream_writer
@@ -51,6 +52,7 @@ from pydantic import BaseModel, Field
 from geoagent import timing
 from geoagent.agent_spec import AgentSpec
 from geoagent.graph import new_turn_input
+from geoagent.llm_retry import ainvoke_with_retry
 from geoagent.registry import AgentRegistry
 from geoagent.schemas import message_text
 
@@ -262,13 +264,14 @@ def build_orchestrator_graph(
             "fast_answered": True,
         }
 
-    async def orchestrator(state: OrchestratorState) -> dict[str, Any]:
+    async def orchestrator(state: OrchestratorState, config: RunnableConfig) -> dict[str, Any]:
         messages = [system, *state["messages"]]
         started = timing.now()
+        # 전문 에이전트와 같은 규칙으로 일시적 LLM 오류를 한 번 다시 시도한다(결함 N-1, llm_retry.py)
         if can_delegate(state):
-            response = await llm_with_delegate.ainvoke(messages)
+            response = await ainvoke_with_retry(llm_with_delegate, messages, config, spec.name)
         else:
-            response = await llm.ainvoke([*messages, SystemMessage(content=FINAL_NOTE)])
+            response = await ainvoke_with_retry(llm, [*messages, SystemMessage(content=FINAL_NOTE)], config, spec.name)
         phase = "decide" if isinstance(response, AIMessage) and response.tool_calls else "answer"
         timing.log_llm(spec.name, phase, started, response)
         return {"messages": [response]}

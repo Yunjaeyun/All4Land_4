@@ -217,7 +217,12 @@ class RestaurantApiIntegrationTests {
         MockHttpSession owner = session("owner");
         String[][] cases = {
                 {"{\"name\":\"  \",\"address\":\"a\",\"latitude\":51.5,\"longitude\":-0.1}", "상호명을 입력해 주세요."},
-                {"{\"name\":\"a\",\"address\":\"a\",\"latitude\":91,\"longitude\":-0.1}", null},
+                // 결함 N-5(수정됨): 범위 밖 좌표도 한국어 문구 (전에는 영어 "must be less than or equal to 90")
+                {"{\"name\":\"a\",\"address\":\"a\",\"latitude\":91,\"longitude\":-0.1}", "위도는 -90~90 사이로 입력해 주세요."},
+                {"{\"name\":\"a\",\"address\":\"a\",\"latitude\":90.00000001,\"longitude\":-0.1}", "위도는 -90~90 사이로 입력해 주세요."},
+                {"{\"name\":\"a\",\"address\":\"a\",\"latitude\":-90.00000001,\"longitude\":-0.1}", "위도는 -90~90 사이로 입력해 주세요."},
+                {"{\"name\":\"a\",\"address\":\"a\",\"latitude\":51.5,\"longitude\":180.00000001}", "경도는 -180~180 사이로 입력해 주세요."},
+                {"{\"name\":\"a\",\"address\":\"a\",\"latitude\":51.5,\"longitude\":-180.00000001}", "경도는 -180~180 사이로 입력해 주세요."},
                 {"{\"name\":\"a\",\"address\":\"a\",\"longitude\":-0.1}", "위도가 필요합니다."},
                 {"{\"name\":\"a\",\"address\":\"a\",\"latitude\":51.5,\"longitude\":-0.1,\"rating\":5.5}", "평점은 0~5 사이로 입력해 주세요."},
                 {"{\"name\":\"a\",\"address\":\"a\",\"latitude\":51.5,\"longitude\":-0.1,\"rating\":\"abc\"}", "요청 형식이 올바르지 않습니다."},
