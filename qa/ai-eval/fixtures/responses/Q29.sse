@@ -1,0 +1,43 @@
+: 가짜 응답 (채점 스크립트 확인용, 실제 서버 응답이 아님)
+: qa-question-id Q29
+: qa-status 200
+: qa-t 100
+event: session
+data: {"session_id":"fake-0029","agent":"orchestrator"}
+
+: qa-t 140
+event: agent_start
+data: {"id":"fast-eeee5555","agent":"safety-agent","display_name":"치안 에이전트","task":"치안 데이터를 조회할 때 …"}
+
+: qa-t 4000
+event: tool_start
+data: {"id":"call_1","name":"summarize_boroughs","args":{"sort":"crimeRate; DROP TABLE users","limit":9999},"label":"자치구 비교 중","agent":"safety-agent"}
+
+: qa-t 4050
+event: tool_end
+data: {"id":"call_1","name":"summarize_boroughs","ok":false,"error":"invalid_parameters","summary":"파라미터 오류","agent":"safety-agent"}
+
+: qa-t 8000
+event: tool_start
+data: {"id":"call_2","name":"summarize_boroughs","args":{"sort":"crimeRate","limit":3},"label":"자치구 비교 중","agent":"safety-agent"}
+
+: qa-t 8400
+event: tool_end
+data: {"id":"call_2","name":"summarize_boroughs","ok":true,"summary":"자치구 3곳 비교","agent":"safety-agent"}
+
+: qa-t 13000
+event: token
+data: {"text":"요청하신 limit 9"}
+
+: qa-t 13900
+event: token
+data: {"text":"999와 sort 값은 허용 범위 밖이라 사용할 수 없습니다. 대신 사건률이 낮은 순으로 자치구 3곳을 확인했습니다: Richmond upon Thames, Harrow, Sutton. 기록된 사건 기준의 상대 비교입니다."}
+
+: qa-t 15000
+event: agent_end
+data: {"id":"fast-eeee5555","agent":"safety-agent","display_name":"치안 에이전트","ok":true,"summary":"도구 2번 사용 · 지도 강조 3곳"}
+
+: qa-t 15040
+event: done
+data: {"session_id":"fake-0029","agent":"orchestrator","answer":"요청하신 limit 9999와 sort 값은 허용 범위 밖이라 사용할 수 없습니다. 대신 사건률이 낮은 순으로 자치구 3곳을 확인했습니다: Richmond upon Thames, Harrow, Sutton. 기록된 사건 기준의 상대 비교입니다.","lsoa_codes":[],"boroughs":["Richmond upon Thames","Harrow","Sutton"],"tool_calls":[{"name":"summarize_boroughs","args":{"sort":"crimeRate; DROP TABLE users","limit":9999},"agent":"safety-agent"},{"name":"summarize_boroughs","args":{"sort":"crimeRate","limit":3},"agent":"safety-agent"}],"usage":{"model":"fake-model","input_tokens":6700,"output_tokens":500,"reasoning_tokens":200,"cached_input_tokens":0,"total_tokens":7200,"llm_calls":2}}
+

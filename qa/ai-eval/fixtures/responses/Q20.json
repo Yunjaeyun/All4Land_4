@@ -1,0 +1,9 @@
+{
+  "_comment": "가짜 응답 (채점 스크립트 확인용). done 객체만 저장한 모양",
+  "session_id": "fake-0020",
+  "agent": "orchestrator",
+  "answer": "안녕하세요. 런던 자치구와 동네의 치안·녹지·인구밀도 비교, 조건에 맞는 숙소 찾기를 도와드립니다.",
+  "lsoa_codes": [],
+  "boroughs": [],
+  "tool_calls": []
+}

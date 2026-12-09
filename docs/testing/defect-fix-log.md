@@ -362,3 +362,282 @@ PostgreSQL `varchar(n)`도 글자(코드 포인트) 수로 센다.
 - **R-1 범위**: 이름·주소만 검사한다. 선택 항목인 음식 종류(`cuisineType`)는 보이지 않는 글자만 넣어도 저장된다(빈 칸 태그로 보임, 영향 작음). 앞뒤에 붙은 보이지 않는 글자(`​김밥`)는 지우지 않고 그대로 저장한다.
 - **B-2**: 거절된 긴 작업도 `agent_start` 이벤트에는 전체 글자가 그대로 실린다(기존 `unknown_agent` 거절과 같은 방식). 화면·저장 크기가 문제되면 이벤트용으로 자르는 것을 검토.
 - 보고서 3-2의 참고 사항 8건(N-1~N-8: 맛집 목록 페이지 나눔, 등록 횟수 제한, 도구 오류 문구의 내부 주소, `session_id` 길이 등)은 결함이 아니어서 이번에 고치지 않았다.
+
+---
+
+# 2026-12-09 회차 — QA 1차에서 찾은 결함 9건 + 데이터 적재 2건
+
+- 날짜: 2026-12-09 · 브랜치 `jaewon3640/geoagent-day1` · 커밋 **하지 않음**
+- 근거: [qa-report-1209.md](qa-report-1209.md) 5절(결함 표), [qa-report-1209-data.md](qa-report-1209-data.md) 3절의 D-2·D-3
+- 확인 방법: 서버·Docker·실제 DB·OpenAI 없이 테스트 프레임워크 안에서만. 바꾼 부분 테스트를 먼저 돌리고 전체 회귀는 마지막에 한 번.
+- 고치지 않은 것: D-1(원본 CSV 없음), D-4(자료 자체가 없음), 낮음 데이터 문제 D-5~D-9.
+
+## 9. 한눈에 보기
+
+| ID | 심각도 | 고친 파일 | 한 줄 | 켠 테스트 |
+| --- | --- | --- | --- | --- |
+| U-2 | 중간 | `SignupRequest.java`, `MaxUtf8Bytes.java`(새로), `AuthController.java`, `UserService.java`, `DuplicateLoginIdException.java`(새로) | 비밀번호를 UTF-8 72바이트로 검증, 오류는 비밀번호 칸에 한국어로. 아이디 중복은 전용 예외로만 | `AuthFlowIntegrationTests.u2_…` (기대를 바꿈, 10절) |
+| L-2 | 중간 | `LayerRankingService.java`, `RankingRequestSizeFilter.java`(새로), `ranking.js` | 순위 요청에 꼭짓점 합계·비교 횟수·본문 크기 상한, 넘으면 400 | `LayerRankingLargeShapeTests.l2_maxSizedRankingRequestIsRejectedOrFast` |
+| U-1 | 낮음 | `SignupRequest.java`, `VisibleText.java`(새로) | 닉네임에 보이는 글자 1개 이상 | `SignupRequestValidationTests.u1_invisibleOnlyNicknameIsRejected` (9개 값) |
+| L-1 | 낮음 | `LayerDocumentValidator.java` | 레이어 이름에 보이는 글자 1개 이상 | `LayerDocumentBoundaryTests.l1_invisibleOnlyNameIsRejected` (6개 값) |
+| U-3 | 낮음 | `AuthController.java` | 저장에서 난 유니크 제약 오류 → "이미 사용 중인 아이디입니다." (기존 중복 응답과 같은 화면) | `AuthFlowIntegrationTests.u3_…` |
+| F-1 | 낮음 | `AccommodationFavoriteController.java` | 저장에서 난 유니크 제약 오류 → "이미 찜함", 201 (기존 중복 찜과 같은 응답) | `AccommodationFavoriteApiIntegrationTests.f1_…` |
+| A-1 | 낮음 | `AccommodationSearchRequest.java` | `page` 상한 10,000 → 넘으면 400 | `AccommodationSearchApiBoundaryTests.a1_pageOffsetBeyondIntRangeIsBadRequest` |
+| A-2 | 낮음 | `GlobalExceptionHandler.java` | 형 변환 실패 문구를 "입력값의 형식이 올바르지 않습니다."로 | `AccommodationSearchApiBoundaryTests.a2_…` (5개 값), `LsoaAgentApiSecurityTests.a2_…` |
+| U-4 | 낮음 | `SignupRequest.java`, `signup.html` | 길이 문구를 "비밀번호는 8~72자로 입력해 주세요."로 | `SignupRequestValidationTests.u4_…` |
+| D-2 | 중간(데이터) | `AccommodationDataLoader.java` | `ST_Covers … ORDER BY lsoa_code LIMIT 1`로 결과 고정 | SQL 문자열 테스트 (실제 확인은 2차) |
+| D-3 | 중간(데이터) | `AccommodationDataLoader.java`, `london-lsoa-themes.json`, `build_thematic_geojson.py` | 덮는 구역이 없으면 200m 안 가장 가까운 LSOA. 메타데이터에 바른 이름 `unmatchedLsoaRowCount` 추가 | SQL 문자열 테스트 (실제 확인은 2차) |
+
+**정한 상한값**
+
+| 대상 | 값 | 넘으면 |
+| --- | --- | --- |
+| 순위 요청: 보이는 선·다각형의 꼭짓점 합계 | 50,000개 | 400 `{"message": "도형이 너무 많거나 복잡해서 순위를 계산할 수 없습니다. 도형 수나 꼭짓점 수를 줄여 주세요."}` |
+| 순위 요청: 도형과 LSOA 구역을 비교한 횟수 (원은 1번을 4회로 셈) | 600,000회 | 위와 같음 |
+| 순위 요청: 본문 크기 | 4MB (4,194,304바이트) | 400 `{"message": "순위 요청이 너무 큽니다. 도형 수나 꼭짓점 수를 줄여 주세요."}` |
+| 순위 요청: 도형 수 | 1,000개 (전과 같음, 저장 한도와 같음) | 400 |
+| 숙소 검색 `page` | 10,000 | 400 "페이지는 10,000 이하로 입력해 주세요." |
+| 비밀번호 | 8~72자 그리고 UTF-8 72바이트 | 비밀번호 칸에 문구 |
+| 가까운 LSOA에 붙이는 거리 (D-3) | 200m | `safety_zone_id` NULL |
+
+**전체 회귀 (수정 후 1회)**
+
+| 스위트 | 명령 | 실행 | 통과 | 실패 | 건너뜀 | 수정 전 (qa-report-1209) |
+| --- | --- | --- | --- | --- | --- | --- |
+| Spring | `./gradlew test --offline` | 454 | 451 | **0** | 3 (DB 필요: `AgentPostgresQueryTests`, `AgentConversationPostgresTests`, `LayerPostgisRepositoryTests`) | 419 (통과 406, 건너뜀 13) |
+| ai-server | `.venv/Scripts/python -m pytest` | 182 | 182 | **0** | 0 | 182 |
+| JS | `node --test src/test/js/*.test.cjs` | 90 | 90 | **0** | 0 | 90 |
+| **합계** | | **726** | 723 | **0** | 3 | 691 (통과 678, 건너뜀 13) |
+| 데이터 품질 (따로) | `pytest -c scripts/qa/pytest.ini scripts/qa` | 36 | 33 | **0** | xfail 3 (D-2, D-3, D-7: 데이터 파일은 그대로라 표시도 그대로) | 36 (33 + xfail 3) |
+
+결함 때문에 꺼 둔 테스트는 10개 → 0개다. Spring은 35개 늘었다(11절).
+
+---
+
+## 10. 결함별 기록
+
+### U-2 (중간) — 한글·이모지 비밀번호가 72바이트를 넘으면 영어 오류가 아이디 칸에
+
+**원인**: BCrypt는 UTF-8 72바이트까지만 받는데 `@Size(max = 72)`는 글자 수(UTF-16 단위)를 센다. `"가" × 25`는 25자라 검증을 통과하고, `BCryptPasswordEncoder`가 `IllegalArgumentException("password cannot be more than 72 bytes")`을 던진다. `AuthController`는 `catch (IllegalArgumentException)`을 "아이디 중복"으로 보고 그 문구를 아이디 칸에 붙였다.
+
+**고친 방법**
+
+- `global/validation/MaxUtf8Bytes.java` (새 제약): 값을 UTF-8로 바꾼 바이트 수가 상한 이하인지 본다. 글자 수가 이미 상한을 넘은 값은 `@Size`가 안내하므로 통과시킨다(같은 칸에 문구가 두 번 뜨지 않게).
+- `SignupRequest.password`: `@MaxUtf8Bytes(value = 72, message = "비밀번호가 너무 깁니다. 영문·숫자는 72자, 한글은 24자까지 쓸 수 있어요.")` 추가. 검증에서 걸리므로 BCrypt까지 가지 않고, 오류는 `password` 필드에 붙는다.
+- `UserService.signup`: 중복 아이디에 `DuplicateLoginIdException`(새로)을 던진다. `AuthController`는 이 예외(와 U-3의 유니크 제약 오류)만 아이디 칸에 붙인다. 다른 `IllegalArgumentException`은 더는 "아이디 중복"으로 바뀌지 않는다.
+
+**재현 테스트의 기대를 바꾼 점**: 꺼 둔 테스트 `u2_multibytePasswordWithinLengthLimitCanSignUp`의 기대는 "`가` × 25도 가입된다"였다. 이번 수정 방침은 "72바이트를 넘으면 검증에서 막고 비밀번호 칸에 한국어로 안내"이므로(25자를 받으려면 해시 방식을 바꿔야 하고, 그러면 기존 계정 로그인에 영향이 간다) 테스트를 `u2_multibytePasswordOver72BytesIsRejectedOnThePasswordFieldInKorean`으로 바꿨다.
+
+| 넣은 데이터 | 기대 | 결과 |
+| --- | --- | --- |
+| 비밀번호 `"가" × 24` (72바이트) | 가입됨, 같은 값으로 BCrypt 일치 | ✅ |
+| `"가" × 25` (25자, 75바이트) | 200, 비밀번호 칸에 "비밀번호가 너무 깁니다. …", 영어 문구·"이미 사용 중인 아이디" 없음, 비밀번호 입력란만 `aria-invalid="true"`, 저장 안 함 | ✅ |
+| `"😀" × 18` (72바이트) / `× 19` (76바이트) | 통과 / 거부 | ✅ |
+| `"é" × 36` (72바이트) / `× 37` (74바이트) | 통과 / 거부 | ✅ |
+| `"p" × 69 + "가"` (72바이트) / `"p" × 70 + "가"` (71자, 73바이트) | 통과 / 거부 | ✅ |
+| `"p" × 73` | 문구 하나만: "비밀번호는 8~72자로 입력해 주세요." | ✅ |
+| 서비스를 바로 호출: `"가" × 25` / 이미 있는 `tester_01` | `IllegalArgumentException`(아이디 문구 아님) / `DuplicateLoginIdException` | ✅ |
+
+### L-2 (중간) — 비로그인 순위 API에 큰 도형을 보내면 CPU를 오래 씀
+
+**원인**: 순위 계산은 보이는 도형마다 "외접 사각형이 겹치는 LSOA"를 모두 꺼내 하나씩 교차 검사를 한다. 런던을 감싸지만 어디에도 닿지 않는 선은 LSOA 4,994개와 모두 비교하고 끝까지 간다. 입력 한도가 저장 한도(항목 1,000개 × 꼭짓점 10,000개)와 같아서 요청 하나가 몇 분씩 CPU를 썼다. JSON 본문 크기에도 제한이 없었다.
+
+**수정 전에 다시 잰 값** (이 PC, 2026-12-09, 어디에도 안 닿는 도형)
+
+| 도형 | 개수 | 시간 | 도형 1개 |
+| --- | --- | --- | --- |
+| 꼭짓점 5개 고리 선 | 100 | 1,827ms | 약 18ms |
+| 꼭짓점 20개 | 100 | 1,382ms | 약 14ms |
+| 꼭짓점 100개 | 100 | 1,927ms | 약 19ms |
+| 꼭짓점 200개 | 100 | 1,816ms | 약 18ms |
+| 꼭짓점 10,000개 | 2 | 464ms | 약 232ms |
+| 런던에 닿지 않는 큰 원 (반지름 150km) | 50 | 3,305ms | 약 66ms |
+| 런던을 가로지르는 선 (9개 자치구에 닿음, 정상 사용) | 100 | 1,372ms | 약 14ms |
+
+알게 된 점: 시간은 꼭짓점 수보다 **비교 횟수**(도형 수 × 후보 구역 수)에 비례한다. 비교 1회는 선·다각형이 약 3.5µs, 원이 약 13µs다(원은 구역 경계의 모든 선분과 구면 거리를 잰다). 꼭짓점이 10,000개면 비교 1회가 약 46µs로 늘어난다. 그래서 보고서가 제안한 "꼭짓점 합계 상한"만으로는 막을 수 없다: 꼭짓점 5개짜리 선 1,000개(꼭짓점 5,000개)도 약 18초가 걸린다.
+
+**고친 방법**
+
+1. `LayerRankingService.rank`
+   - 보이는 선·다각형의 꼭짓점 합계가 `MAX_TOTAL_VERTICES = 50,000`을 넘으면 계산 전에 거절.
+   - 교차 검사를 할 때마다 횟수를 센다(원은 4회). `MAX_COMPARISON_UNITS = 600,000`을 넘으면 그 자리에서 거절.
+   - 거절은 `IllegalArgumentException` → `GlobalExceptionHandler`가 400 `{"message": …}`로 답한다(정렬 기준 오류와 같은 형식).
+2. `RankingRequestSizeFilter` (새 필터, `POST /api/custom-layers/ranking`에만): 본문을 4MB + 1바이트까지만 읽어 보고, 넘으면 JSON으로 바꾸기 전에 400. `Content-Length`가 없거나 틀려도 실제 읽은 크기로 막는다. 거절할 때 남은 본문을 최대 8MB까지 읽어 버린 뒤 답한다(읽지 않고 답하면 서버가 연결을 끊어 브라우저가 400 대신 연결 오류를 본다). 보안 필터 뒤에 있어서 CSRF 토큰이 없는 요청은 본문을 읽기 전에 403이다. 저장 요청(`PUT /api/custom-layers`, 사진 포함)은 건드리지 않는다.
+3. `ranking.js`: 400 응답에 `message`가 있으면 그 문구를 보여 준다(없으면 전과 같은 "도형 좌표를 확인하세요…").
+
+**상한값의 근거**
+
+| 상한 | 값 | 정상 사용 | 근거 |
+| --- | --- | --- | --- |
+| 꼭짓점 합계 | 50,000 | 손으로 그린 도형은 수십~수백 개. 예시 데이터 8개 항목 | 도형 하나의 한도(10,000)는 그대로. 기존 테스트의 가장 큰 정상 입력(10,000개 × 5)을 막지 않는 값 |
+| 비교 횟수 | 600,000 | 마커 1,000개 = 수천 회, 지구 전체 사각형 1,000개 = 33,000회(자치구 33곳이 다 잡히면 건너뜀), 런던을 가로지르는 선 100개 = 최대 약 45만 회(어림값, 테스트에서 통과 확인) | LSOA 4,994개 × 120 = 599,280. 어디에도 안 닿는 선 120개 분량. 기존 테스트의 100개(499,400회)를 막지 않는 값 |
+| 원 가중치 | 4 | 닿지 않는 큰 원 30개까지 | 실측 13µs ÷ 3.5µs ≈ 4 |
+| 본문 | 4MB | 예시 데이터 2KB. 화면은 순위 요청에 사진을 넣지 않는다 | 꼭짓점 50,000개 × 좌표 하나 약 55바이트 = 2.75MB + 항목 1,000개의 나머지 필드 |
+| 도형 수 | 1,000 (그대로) | 화면이 저장된 항목(최대 1,000개)을 그대로 보낸다 | 줄이면 마커를 많이 가진 사용자가 순위를 못 쓴다. 비용은 비교 횟수 상한이 막는다 |
+
+**수정 뒤 가장 오래 걸리는 요청** (이 PC): 상한까지 채운 선 120개 1.4~2.2초, 닿지 않는 원 30개 1.3~2.5초, 꼭짓점 10,000개 × 5 = 0.8~1.2초. 섞어서 상한을 모두 채워도 3~4초 안이다. 수정 전에는 8~16분이었다.
+
+| 넣은 데이터 | 기대 | 결과 |
+| --- | --- | --- |
+| 꼭짓점 10,000개 선 × 1,000개 (재현 값) | 5초 안에 끝나거나 400 | ✅ 400 (계산 전에 거절) |
+| 10,000각형 × 5 (꼭짓점 50,000개) | 통과, 5개 모두 집계 | ✅ |
+| 위 + 꼭짓점 2개 선 1개 (50,002개) | 400, 2초 안 | ✅ |
+| 위 + 숨긴 10,000각형 1개 | 숨긴 항목은 세지 않음, 통과 | ✅ |
+| 꼭짓점 5개 고리 선 × 120 (599,280회) | 통과, 120개 모두 "밖" | ✅ 1.4~2.2초 |
+| × 121 / × 1,000 | 400 | ✅ |
+| 닿지 않는 큰 원(중심 53.50, 3.30 · 반지름 270km) × 30 / × 31 | 통과 / 400 | ✅ 30개 2.5초 |
+| 마커 1,000개 / 런던을 가로지르는 선 100개 | 통과 | ✅ |
+| HTTP: 꼭짓점 10,000개 × 6 (본문 약 3MB) | 400 + 한국어 `message` | ✅ |
+| HTTP: 꼭짓점 5개 × 1,000개 | 400, 15초 안 | ✅ 2.1~2.3초 |
+| HTTP: 꼭짓점 10,000개 × 10 (본문 약 5MB) | 400 "순위 요청이 너무 큽니다. …" | ✅ |
+| HTTP: 꼭짓점 10,000개 × 5 (본문 약 2.6MB) | 200, 5개 모두 "밖" | ✅ |
+| 필터: 본문 4MB / 4MB + 1바이트 / `Content-Length` 없음·10으로 속임 | 통과(본문 그대로) / 400 / 400 | ✅ |
+| 필터: `PUT /api/custom-layers` 4MB + 1바이트, `GET …/ranking`, `POST …/ranking/extra` | 건드리지 않음 | ✅ |
+| 화면(JS): 400 + `message` / 400 + JSON 아님 / 500 + `message` | 서버 문구 / 기본 문구 / "서버 연결을 확인" | ✅ |
+
+기존 순위 테스트(`LayerRankingTests`, `LayerRankingIntegrationTests`, `LayerRankingLargeShapeTests`의 처리 시간 테스트 4개, `custom-layer-ranking.test.cjs`)는 기대를 바꾸지 않고 모두 통과한다.
+
+### U-1, L-1 (낮음) — 보이지 않는 글자만 있는 닉네임·레이어 이름
+
+**원인**: `@NotBlank`·`isBlank()`·`strip()`은 `Character.isWhitespace` 기준이라 폭 없는 공백(U+200B), 줄바꿈 없는 공백(U+00A0), BOM(U+FEFF) 등을 빈 값으로 보지 않는다. 맛집 R-1과 같은 종류다.
+
+**고친 방법**: `global/validation/VisibleText.java`(새로)에 "보이는 글자 1개 이상" 규칙을 한곳에 뒀다.
+
+- 보이지 않는 글자 = `\s` · `\p{Z}` · `\p{C}` + 화면에 아무것도 그리지 않는 채움 문자(U+3164·U+115F·U+1160·U+FFA0 한글 채움, U+2800 빈 점자, U+034F, U+17B4·U+17B5, U+180B~U+180F, U+FE00~U+FE0F).
+- 맛집 R-1의 규칙(`[^\s\p{Z}\p{C}]`)은 **U+3164(한글 채움 문자)를 보이는 글자로 봤다**(유니코드 분류가 "글자"다). 재현 테스트에 U+3164가 있어서 목록을 더했다. 맛집의 `VISIBLE_TEXT`도 같은 상수를 쓰게 해서 세 곳의 규칙이 같다.
+- `SignupRequest.nickname`: `@Pattern(regexp = VisibleText.PATTERN, message = "닉네임을 입력해 주세요.")`.
+- `LayerDocumentValidator`: `!name.isBlank()` → `VisibleText.hasVisibleCharacter(name)`. 문구는 그대로 "이름은 1~100자여야 합니다."
+
+| 넣은 데이터 | 기대 | 결과 |
+| --- | --- | --- |
+| 닉네임 U+200B, U+200B × 2, U+00A0, U+FEFF, U+2060, U+200D, U+00AD, U+3164, 섞은 값 | 거부, "닉네임을 입력해 주세요." | ✅ 9종 |
+| 닉네임 `U+200B + 닉`, `닉 + U+3164`, `U+00A0 A U+00A0`, `❤ + U+FE0F`, `ㄱ`, `·`, `"가" × 49 + U+200B` | 통과 | ✅ |
+| 레이어 이름 U+200B, U+200B × 2, U+00A0, U+FEFF, U+2060, U+3164 | 400 "이름은 1~100자여야 합니다." | ✅ 6종 |
+| 레이어 이름 `U+200B + Spot`, `집 + U+3164`, `U+00A0 7 U+00A0`, `❤ + U+FE0F`, `·` | 통과 | ✅ |
+| `VisibleText`: 보이지 않는 글자 21종 + 섞은 값 / 보이는 글자가 섞인 12종 / U+200B × 100만 자 | 없음 / 있음 / 2초 안 | ✅ |
+| 기존 맛집 R-1 테스트 전부 | 그대로 통과 | ✅ |
+
+### U-3, F-1 (낮음) — 동시 가입·동시 찜에서 500
+
+**원인**: 두 요청이 모두 "아직 없음"을 확인한 뒤 저장하면 늦은 쪽이 유니크 제약(`users.login_id`, `uk_accommodation_favorite`)에 걸려 `DataIntegrityViolationException`이 나는데 처리하는 곳이 없었다.
+
+**고친 방법**: 두 곳 모두 **컨트롤러**에서 잡는다. 서비스는 `@Transactional`이라 그 안에서 예외를 삼키면 트랜잭션이 이미 "롤백 전용"으로 표시되어 커밋할 때 다시 실패한다(PostgreSQL도 제약 오류 뒤에는 그 트랜잭션을 더 쓰지 못한다). 컨트롤러에서 잡으면 저장 때 난 오류와 커밋 때 난 오류를 모두 받는다.
+
+- U-3 `AuthController.signup`: `catch (DuplicateLoginIdException | DataIntegrityViolationException)` → 아이디 칸에 "이미 사용 중인 아이디입니다." (순서대로 온 중복 가입과 같은 화면, 200). `users` 테이블의 유니크 제약은 `login_id` 하나뿐이다.
+- F-1 `AccommodationFavoriteController.add`: `catch (DataIntegrityViolationException)` → "이미 찜함"으로 보고 201(순서대로 온 중복 찜과 같은 응답). 사용자와 숙소가 있는 것은 저장 전에 확인하므로 남는 제약은 유니크 하나다.
+
+| 넣은 데이터 | 기대 | 결과 |
+| --- | --- | --- |
+| `tester_01` 가입: 중복 확인은 통과, 저장에서 `DataIntegrityViolationException("uk_users_login_id")` | 200 + "이미 사용 중인 아이디입니다." | ✅ |
+| alice가 숙소 1번 찜: 저장에서 `DataIntegrityViolationException("uk_accommodation_favorite")` | 201 | ✅ |
+| 같은 상태에서 없는 숙소 999999번 | 404 (다른 오류를 가리지 않음) | ✅ |
+
+가짜 DB로 상황만 만든 확인이다. 실제 DB에서 요청 2건을 동시에 보내는 확인은 2차 항목 그대로다.
+
+### A-1 (낮음) — 매우 큰 `page`가 500
+
+**원인**: `page`에 상한이 없어 `page × size`가 int 범위를 넘으면 Spring Data JPA가 `InvalidDataAccessApiUsageException`을 던졌다.
+
+**고친 방법**: `AccommodationSearchRequest.page`에 `@Max(10_000)`(`MAX_PAGE`). `size`는 100 이하이므로 오프셋은 최대 1,000,000이라 넘칠 수 없다. 전체 숙소는 9,993건이다.
+
+| 넣은 데이터 | 기대 | 결과 |
+| --- | --- | --- |
+| `page=21474837&size=100` (재현 값), `page=2147483647` | 400 | ✅ |
+| `page=10001` | 400 "페이지는 10,000 이하로 입력해 주세요.", DB 호출 없음 | ✅ |
+| `page=10000&size=100` | 200, 오프셋 1,000,000 (Spring Data JPA의 int 변환 통과) | ✅ |
+
+### A-2 (낮음) — 형식 오류 문구에 내부 클래스 이름
+
+**원인**: 쿼리 값의 형 변환 실패는 `MethodArgumentNotValidException`으로 와서 `handleValidation`이 기본 문구(`Failed to convert value of type 'java.lang.String' to required type '…AccommodationSort'…`)를 그대로 내보냈다. 구분하는 코드(`bindMessage`)는 실행되지 않는 `handleBind`에만 있었다.
+
+**고친 방법**: `GlobalExceptionHandler.handleValidation`도 `bindMessage()`를 쓴다. 형 변환 실패면 "입력값의 형식이 올바르지 않습니다.", 그 밖의 검증 오류는 전과 같이 필드 문구.
+
+| 넣은 데이터 | 기대 | 결과 |
+| --- | --- | --- |
+| `/api/accommodations/search?minPrice=abc`, `guests=1.5`, `roomType=HOTEL`, `sort=PRICE`, `superhostOnly=maybe` | 400 "입력값의 형식이 올바르지 않습니다." | ✅ 5종 |
+| `/api/agent/lsoas?limit=abc`, `maxCrimeRate=ten` | 같은 문구 | ✅ |
+| `/api/agent/lsoas?limit=51` (범위 밖) | 400, 검증 문구는 그대로 | ✅ |
+
+### U-4 (낮음) — 73자 비밀번호 안내 문구
+
+`@Size(min = 8, max = 72)`의 문구를 "비밀번호는 8자 이상 입력해 주세요." → "비밀번호는 8~72자로 입력해 주세요."로 바꿨다. 7자일 때도 같은 문구가 나온다. 가입 화면 입력란의 안내 글(`placeholder`)도 "8자 이상" → "8~72자 (한글은 24자까지)"로 맞췄다. 기존 테스트 `invalidSignupInputsShowFieldMessagesAndSaveNothing`의 7자 기대 문구도 새 문구로 고쳤다.
+
+### D-2, D-3 (데이터 적재) — 겹치는 LSOA와 어느 LSOA에도 안 들어가는 숙소
+
+**원인**: `AccommodationDataLoader`의 `(SELECT safety_zone_id FROM safety_zones WHERE ST_Covers(…) LIMIT 1)`은 정렬이 없어 도형이 겹치는 곳(38건)에서 어느 구역이 나올지 정해져 있지 않았고(D-2), 도형 사이 틈에 놓인 숙소 34건은 NULL이 됐다(D-3).
+
+**고친 SQL** (`AccommodationDataLoader.INSERT_SQL`, 파라미터 순서는 전과 같이 경도·위도 + 12개)
+
+```sql
+VALUES (
+    (SELECT COALESCE(
+                (SELECT z.safety_zone_id FROM safety_zones z
+                 WHERE ST_Covers(z.geometry, p.point)
+                 ORDER BY z.lsoa_code LIMIT 1),                                   -- D-2: lsoa_code가 앞선 구역으로 고정
+                (SELECT z.safety_zone_id FROM safety_zones z
+                 WHERE z.geometry && ST_Expand(p.point, 0.005)                    -- 공간 인덱스용 사전 조건 (위도 556m · 런던 경도 346m)
+                   AND ST_DWithin(z.geometry::geography, p.point::geography, 200) -- D-3: 200m 안
+                 ORDER BY ST_Distance(z.geometry::geography, p.point::geography), z.lsoa_code LIMIT 1))
+     FROM (SELECT ST_SetSRID(ST_MakePoint(?, ?), 4326) AS point) p),
+    ?, ?, …)
+```
+
+- 200m: 틈에 놓인 숙소는 모두 런던 안쪽 좌표라 가장 가까운 도형이 몇 m 안에 있을 것으로 본다. 200m는 런던 밖 좌표가 엉뚱한 구역에 붙지 않게 하는 한도다. 200m 안에 없으면 전과 같이 NULL(이름은 "London · …").
+- 주제도 파일의 표본 수와의 차이: 파일을 만드는 스크립트는 겹치는 곳에서 `tree.query`가 먼저 준 구역을 쓰고 틈의 숙소는 세지 않는다. 그래서 DB의 연결과 파일의 `accommodationSampleCount`가 최대 38 + 34건 다를 수 있다(파일은 이번에 다시 만들지 않았다).
+
+**메타데이터**: `london-lsoa-themes.json`의 `metadata.quality.accommodation.outsideLondonRowCount: 34`는 "런던 밖"이 아니라 "어느 LSOA 도형에도 안 들어간 행"이다. 읽는 코드(`scripts/qa/test_link_quality.py`)가 있어 옛 이름은 그대로 두고, `unmatchedLsoaRowCount: 34`와 설명 `unmatchedLsoaNote`를 더했다. 파일의 다른 부분은 한 글자도 바꾸지 않았다. 생성 스크립트 `scripts/build_thematic_geojson.py`도 두 이름을 함께 쓰게 했다. `quality.crime.outsideLondonRowCount`(3,451)는 실제로 런던 밖 행이라 그대로다.
+
+**테스트**: SQL은 PostGIS가 있어야 실행되므로 `AccommodationDataLoaderSqlTests`(4개)로 문자열만 봤다: 모든 `LIMIT 1` 앞에 `lsoa_code` 정렬, `ST_Covers`가 먼저고 `ST_DWithin … 200`이 다음, 사전 조건이 200m보다 넓음, 파라미터 14개와 순서, 괄호 짝.
+
+**2차로 넘김 (DB 필요)**
+
+- 빈 DB에 적재한 뒤 `SELECT COUNT(*) FROM accommodations WHERE safety_zone_id IS NULL` → 0 예상(수정 전 34). 34건이 붙은 구역과 거리 확인.
+- 겹치는 38건(예: `london-01481`)이 두 번 적재해도 같은 구역(`lsoa_code`가 앞선 쪽)에 붙는지.
+- 적재 SQL이 실제 PostGIS에서 오류 없이 도는지(문법은 문자열로만 확인했다)와 적재 시간.
+- **이미 적재된 DB는 바뀌지 않는다**: 적재기는 `accommodations`가 비어 있을 때만 돈다. 운영 DB에 반영하려면 테이블을 비우고 다시 적재해야 한다(찜 `accommodation_favorites`가 숙소 ID를 참조하므로 오너 결정). 시작할 때 자동으로 고치는 SQL은 DB 없이 확인할 수 없어 넣지 않았다.
+
+---
+
+## 11. 테스트 수 변화 (Spring 419 → 454)
+
+| 테스트 파일 | 전 | 후 | 바뀐 것 |
+| --- | --- | --- | --- |
+| `SignupRequestValidationTests` | 38 (꺼 둠 2) | 47 | U-1 9개 값 켬(전에는 꺼 둔 1개로 셈), U-4 켬, U-2 바이트 경계 1개·U-1 통과 1개 추가, 현재 동작 1개 지움 |
+| `AuthFlowIntegrationTests` | 22 (꺼 둠 2) | 21 | U-2 기대를 바꿔 켬 + 안전망 1개 추가, U-3 켬, 현재 동작 2개 지움 |
+| `AccommodationFavoriteApiIntegrationTests` | 14 (꺼 둠 1) | 13 | F-1 켬, 현재 동작 1개 지움 |
+| `AccommodationSearchApiBoundaryTests` | 97 (꺼 둠 2) | 100 | A-2 5개 값 켬, A-1 켬 + 경계 1개 추가, 현재 동작 2개 지움 |
+| `LsoaAgentApiSecurityTests` | 17 (꺼 둠 1) | 16 | A-2 켬, 현재 동작 1개 지움 |
+| `LayerDocumentBoundaryTests` | 20 (꺼 둠 1) | 25 | L-1 6개 값 켬 + 통과 1개 추가, 현재 동작 1개 지움 |
+| `LayerRankingLargeShapeTests` | 12 (꺼 둠 1) | 16 | L-2 켬, 상한 경계 4개 추가 |
+| `RankingRequestSizeFilterTests` (새로) | - | 6 | 본문 상한 필터 |
+| `LayerRankingRequestLimitIntegrationTests` (새로) | - | 4 | 실제 HTTP 경로에서 상한 400 |
+| `AccommodationDataLoaderSqlTests` (새로) | - | 4 | D-2·D-3 SQL 문자열 |
+| `VisibleTextTests` (새로) | - | 3 | 보이는 글자 규칙 |
+| 그 밖의 Spring 테스트 | 199 | 199 | 그대로 |
+| **합계** | **419** (꺼 둠 10 + DB 3) | **454** (DB 3) | +35 |
+
+JS는 90개 그대로다(`custom-layer-ranking.test.cjs`의 기존 테스트 1개에 확인 3줄을 더함). ai-server는 바꾸지 않았다.
+
+## 12. 바뀐 파일
+
+| 구분 | 파일 |
+| --- | --- |
+| 앱 코드 (새로) | `global/validation/VisibleText.java`, `global/validation/MaxUtf8Bytes.java`, `domain/user/service/DuplicateLoginIdException.java`, `customlayer/ranking/RankingRequestSizeFilter.java` |
+| 앱 코드 (고침) | `domain/user/dto/SignupRequest.java`, `domain/user/service/UserService.java`, `domain/user/controller/AuthController.java`, `domain/accommodation/controller/AccommodationFavoriteController.java`, `domain/accommodation/dto/AccommodationSearchRequest.java`, `domain/accommodation/init/AccommodationDataLoader.java`, `domain/restaurant/dto/RestaurantCreateRequest.java`, `customlayer/ranking/LayerRankingService.java`, `customlayer/storage/LayerDocumentValidator.java`, `global/exception/GlobalExceptionHandler.java` |
+| 화면 | `templates/auth/signup.html`(비밀번호 안내 글), `static/js/custom-layer/ranking.js`(400 문구) |
+| 데이터·스크립트 | `static/data/london-lsoa-themes.json`(메타데이터 키 2개 추가), `scripts/build_thematic_geojson.py` |
+| 테스트 (고침) | `SignupRequestValidationTests`, `AuthFlowIntegrationTests`, `AccommodationFavoriteApiIntegrationTests`, `AccommodationSearchApiBoundaryTests`, `LsoaAgentApiSecurityTests`, `LayerDocumentBoundaryTests`, `LayerRankingLargeShapeTests`, `src/test/js/custom-layer-ranking.test.cjs` |
+| 테스트 (새로) | `customlayer/ranking/RankingRequestSizeFilterTests`, `LayerRankingRequestLimitIntegrationTests`, `domain/accommodation/init/AccommodationDataLoaderSqlTests`, `global/validation/VisibleTextTests` |
+| 문서 | `docs/testing/defect-fix-log.md`(이 회차), `docs/testing/qa-report-1209.md`(결함 표에 "수정됨(12-09)") |
+
+`build.gradle`, `qa/`, `docs/testing/qa-phase2-prep.md`, `qa-plan.md`, `qa-report-1209-data.md`, `scripts/qa/`, ai-server는 바꾸지 않았다. 새 의존성은 없다.
+
+## 13. 남은 점
+
+- **L-2는 요청 하나의 비용만 줄였다**: 상한 안의 요청 하나가 이 PC에서 3~4초까지 쓴다(운영 VM e2-micro에서는 더 길다). 같은 요청을 계속 보내는 것은 막지 않는다. 호출 횟수 제한(IP·세션당)이나 로그인 요구는 넣지 않았다. 2차 부하 테스트에서 e2-micro 응답 시간을 재고, 길면 비교 횟수 상한(`MAX_COMPARISON_UNITS`)을 줄이거나 호출 제한을 더한다. 상한을 200,000으로 줄이면 약 3분의 1이 되지만 기존 처리 시간 테스트 1개(`smallNonMatchingPolylinesTimingIsRecorded`, 선 100개)의 입력을 줄여야 한다.
+- **L-2 본문 상한**: 8MB를 넘는 본문은 400 대신 연결이 끊긴다(서버가 남은 본문을 읽지 않음). 화면에서는 "서버 연결을 확인" 문구가 보인다.
+- **U-2**: 한글만 쓰면 24자가 최대다. 더 긴 비밀번호를 받으려면 해시 전에 SHA-256을 거치는 식으로 방식을 바꿔야 하고 기존 계정 처리가 필요하다(오너 결정).
+- **U-1·L-1·R-1 규칙이 넓어졌다**: 맛집 이름·주소도 이제 U+3164 같은 채움 문자만 있는 값을 거부한다. 이미 저장된 값은 바꾸지 않는다.
+- **U-3·F-1의 실제 동시 요청, A-1의 실제 500 → 400, D-2·D-3의 실제 적재 결과**는 DB가 있어야 확인된다(2차).
+- **D-2·D-3 주제도 파일**: 파일의 표본 수·중앙값은 그대로다. 겹침이 없는 경계로 다시 만드는 일과 파일 재생성은 하지 않았다.
+- **보고서 관찰 5건**(U-5 아이디 대소문자 등)은 결함이 아니어서 고치지 않았다.

@@ -2,6 +2,7 @@ plugins {
 	id 'java'
 	id 'org.springframework.boot' version '4.1.1'
 	id 'io.spring.dependency-management' version '1.1.7'
+	id 'jacoco'
 }
 
 group = 'com.example'
@@ -37,4 +38,22 @@ dependencies {
 
 tasks.named('test') {
 	useJUnitPlatform()
+}
+
+// [QA 1차] 커버리지 리포트 전용. 평소 빌드·테스트는 그대로이고, -Pcoverage를 줄 때만 측정한다.
+//   ./gradlew test jacocoTestReport -Pcoverage  →  build/reports/jacoco/test/html/index.html
+// docs/testing/qa-report-1209.md
+tasks.named('test') {
+	jacoco {
+		enabled = project.hasProperty('coverage')
+	}
+}
+
+tasks.named('jacocoTestReport') {
+	onlyIf { project.hasProperty('coverage') }
+	reports {
+		html.required = true
+		csv.required = true
+		xml.required = false
+	}
 }

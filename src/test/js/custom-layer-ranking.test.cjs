@@ -101,6 +101,16 @@ test('failed analysis keeps editable data and allows retry without saving', asyn
     env.context.fetch = async () => ({ ok: false, status: 400 });
     await env.ranking.run();
     assert.match(env.ranking.status.textContent, /도형 좌표/);
+    // QA L-2: 서버가 400의 이유(message)를 주면 그 문구를 보여 준다. 본문이 JSON이 아니면 기본 문구
+    env.context.fetch = async () => ({ ok: false, status: 400, json: async () => ({ message: '도형이 너무 많거나 복잡해서 순위를 계산할 수 없습니다. 도형 수나 꼭짓점 수를 줄여 주세요.' }) });
+    await env.ranking.run();
+    assert.match(env.ranking.status.textContent, /도형이 너무 많거나 복잡해서/);
+    env.context.fetch = async () => ({ ok: false, status: 400, json: async () => { throw new SyntaxError('not json'); } });
+    await env.ranking.run();
+    assert.match(env.ranking.status.textContent, /도형 좌표/);
+    env.context.fetch = async () => ({ ok: false, status: 500, json: async () => ({ message: 'internal detail' }) });
+    await env.ranking.run();
+    assert.match(env.ranking.status.textContent, /서버 연결을 확인/);
     assert.equal(env.draw.items.length, 1);
     assert.equal(env.ranking.button.disabled, false);
     env.context.fetch = async () => ({ ok: true, json: async () => ({ ...response, regions: [], matchedCount: 0, outsideCount: 1 }) });

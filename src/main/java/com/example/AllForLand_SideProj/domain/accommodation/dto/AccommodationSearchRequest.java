@@ -39,7 +39,10 @@ public record AccommodationSearchRequest(
 
         AccommodationSort sort,
 
+        // 상한이 없으면 page × size가 int 범위를 넘어 Spring Data JPA가 예외를 던진다 (결함 A-1).
+        // 10,000쪽 × 최대 100건 = 오프셋 1,000,000으로 int 범위 안이고, 전체 숙소 9,993건보다 훨씬 크다
         @Min(value = 0, message = "페이지는 0 이상이어야 합니다.")
+        @Max(value = MAX_PAGE, message = "페이지는 10,000 이하로 입력해 주세요.")
         Integer page,
 
         @Min(value = 1, message = "페이지 크기는 1 이상이어야 합니다.")
@@ -56,4 +59,5 @@ public record AccommodationSearchRequest(
         @Size(max = 50, message = "자치구 이름은 50자 이하로 입력해 주세요.")
         String borough
 ) {
+    public static final int MAX_PAGE = 10_000;
 }

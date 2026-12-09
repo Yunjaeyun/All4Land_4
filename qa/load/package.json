@@ -1,0 +1,9 @@
+{
+  "name": "safestay-qa-load",
+  "private": true,
+  "type": "module",
+  "description": "k6 스크립트 폴더. k6는 npm이 아니라 따로 설치한다(README). 이 파일은 node --check가 import 문을 읽게 하려고만 둔다.",
+  "scripts": {
+    "check": "node --check map-load.js"
+  }
+}

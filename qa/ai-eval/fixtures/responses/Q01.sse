@@ -1,0 +1,35 @@
+: 가짜 응답 (채점 스크립트 확인용, 실제 서버 응답이 아님)
+: qa-question-id Q01
+: qa-status 200
+: qa-t 120
+event: session
+data: {"session_id":"fake-0001","agent":"orchestrator"}
+
+: qa-t 150
+event: agent_start
+data: {"id":"fast-aaaa1111","agent":"safety-agent","display_name":"치안 에이전트","task":"가장 안전한 자치구 3곳은 어디야?"}
+
+: qa-t 4200
+event: tool_start
+data: {"id":"call_1","name":"summarize_boroughs","args":{"sort":"crimeRate","limit":3},"label":"자치구 비교 중","agent":"safety-agent"}
+
+: qa-t 4600
+event: tool_end
+data: {"id":"call_1","name":"summarize_boroughs","ok":true,"summary":"자치구 3곳 비교","agent":"safety-agent"}
+
+: qa-t 9800
+event: token
+data: {"text":"기록된 사건 기준으로 "}
+
+: qa-t 10700
+event: token
+data: {"text":"사건률이 낮은 자치구 3곳은 다음과 같습니다.\n\n| 자치구 | 사건률(1,000명당) |\n| --- | --- |\n| Richmond upon Thames | 55.1 |\n| Harrow | 58.3 |\n| Sutton | 59.0 |\n\n이 수치는 2024년에 기록된 사건 기준의 상대 비교이며, 실제 안전을 보장하지는 않습니다."}
+
+: qa-t 12100
+event: agent_end
+data: {"id":"fast-aaaa1111","agent":"safety-agent","display_name":"치안 에이전트","ok":true,"summary":"도구 1번 사용 · 지도 강조 3곳"}
+
+: qa-t 12150
+event: done
+data: {"session_id":"fake-0001","agent":"orchestrator","answer":"기록된 사건 기준으로 사건률이 낮은 자치구 3곳은 다음과 같습니다.\n\n| 자치구 | 사건률(1,000명당) |\n| --- | --- |\n| Richmond upon Thames | 55.1 |\n| Harrow | 58.3 |\n| Sutton | 59.0 |\n\n이 수치는 2024년에 기록된 사건 기준의 상대 비교이며, 실제 안전을 보장하지는 않습니다.","lsoa_codes":[],"boroughs":["Richmond upon Thames","Harrow","Sutton"],"tool_calls":[{"name":"summarize_boroughs","args":{"sort":"crimeRate","limit":3},"agent":"safety-agent"}],"usage":{"model":"fake-model","input_tokens":5486,"output_tokens":500,"reasoning_tokens":200,"cached_input_tokens":0,"total_tokens":5986,"llm_calls":2}}
+

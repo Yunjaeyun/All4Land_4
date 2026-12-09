@@ -1,5 +1,6 @@
 package com.example.AllForLand_SideProj.domain.restaurant.dto;
 
+import com.example.AllForLand_SideProj.global.validation.VisibleText;
 import jakarta.validation.constraints.*;
 
 import java.math.BigDecimal;
@@ -34,8 +35,8 @@ public record RestaurantCreateRequest(
         @Digits(integer = 1, fraction = 2, message = "평점은 소수 둘째 자리까지 입력해 주세요.")
         BigDecimal rating
 ) {
-    /** 보이지 않는 글자(공백·구분자 \p{Z}, 제어·서식 문자 \p{C})가 아닌 글자가 하나 이상. */
-    static final String VISIBLE_TEXT = "(?s).*[^\\s\\p{Z}\\p{C}].*";
+    /** 보이는 글자가 하나 이상. 닉네임·레이어 이름과 같은 규칙을 쓴다 ({@link VisibleText}). */
+    static final String VISIBLE_TEXT = VisibleText.PATTERN;
 
     /**
      * 위도·경도 소수 자릿수 상한 (결함 R-2: 1E-999999999 같은 값이 setScale에서 500·CPU 소모를 일으켰다).

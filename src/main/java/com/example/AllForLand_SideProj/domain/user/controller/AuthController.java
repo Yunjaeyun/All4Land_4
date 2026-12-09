@@ -1,10 +1,12 @@
 package com.example.AllForLand_SideProj.domain.user.controller;
 
 import com.example.AllForLand_SideProj.domain.user.dto.SignupRequest;
+import com.example.AllForLand_SideProj.domain.user.service.DuplicateLoginIdException;
 import com.example.AllForLand_SideProj.domain.user.service.UserService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Profile;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
@@ -43,8 +45,10 @@ public class AuthController {
         }
         try {
             userService.signup(request);
-        } catch (IllegalArgumentException e) {
-            bindingResult.rejectValue("loginId", "duplicate", e.getMessage());
+        } catch (DuplicateLoginIdException | DataIntegrityViolationException e) {
+            // 동시 가입: 둘 다 중복 확인을 통과하면 늦은 쪽이 저장(또는 커밋)에서 유니크 제약에 걸린다 (결함 U-3).
+            // users 테이블의 유니크 제약은 login_id 하나뿐이라 이 오류는 아이디 중복이다
+            bindingResult.rejectValue("loginId", "duplicate", DuplicateLoginIdException.MESSAGE);
             return "auth/signup";
         }
         return "redirect:/login?signup";

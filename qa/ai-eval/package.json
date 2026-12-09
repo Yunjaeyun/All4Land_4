@@ -1,0 +1,14 @@
+{
+  "name": "safestay-qa-ai-eval",
+  "private": true,
+  "type": "module",
+  "description": "AI 답변 품질 평가 세트와 채점 스크립트. Node 표준 라이브러리만 쓴다(설치할 것 없음, Node 20 이상).",
+  "scripts": {
+    "check": "node --check lib.mjs && node --check evaluate.mjs && node --check collect.mjs && node --check selftest.mjs",
+    "selftest": "node --test selftest.mjs",
+    "check-routes": "node evaluate.mjs --check-routes",
+    "eval:fixtures": "node evaluate.mjs --responses fixtures/responses",
+    "collect:dry": "node collect.mjs --dry-run",
+    "eval": "node evaluate.mjs --responses responses --out reports"
+  }
+}

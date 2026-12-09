@@ -22,7 +22,7 @@ public class GlobalExceptionHandler {
     public Map<String, String> handleValidation(MethodArgumentNotValidException e) {
         String message = e.getBindingResult().getFieldErrors().stream()
                 .findFirst()
-                .map(error -> error.getDefaultMessage())
+                .map(error -> bindMessage(error))
                 .orElse("입력값을 확인해 주세요.");
         return Map.of("message", message);
     }
@@ -37,9 +37,11 @@ public class GlobalExceptionHandler {
         return Map.of("message", message);
     }
 
+    /** 형 변환 실패의 기본 문구에는 내부 클래스 이름이 들어 있어서 일반 문구로 바꾼다 (결함 A-2). */
     private String bindMessage(FieldError error) {
         return error.isBindingFailure() ? "입력값의 형식이 올바르지 않습니다." : error.getDefaultMessage();
     }
+
     @ExceptionHandler(HttpMessageNotReadableException.class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     public Map<String, String> handleUnreadable(HttpMessageNotReadableException e) {

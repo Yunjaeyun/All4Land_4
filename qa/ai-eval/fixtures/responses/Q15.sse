@@ -1,0 +1,51 @@
+: 가짜 응답 (채점 스크립트 확인용, 실제 서버 응답이 아님)
+: qa-question-id Q15
+: qa-status 200
+: qa-t 110
+event: session
+data: {"session_id":"fake-0015","agent":"orchestrator"}
+
+: qa-t 9000
+event: agent_start
+data: {"id":"call_a","agent":"safety-agent","display_name":"치안 에이전트","task":"Camden에서 치안 등급 2 이하인 동네 3곳"}
+
+: qa-t 9010
+event: agent_start
+data: {"id":"call_b","agent":"accommodation-agent","display_name":"숙소 에이전트","task":"Camden의 치안 등급 2 이하 구역 숙소 5개, 가격 낮은 순"}
+
+: qa-t 14000
+event: tool_start
+data: {"id":"call_1","name":"search_lsoas","args":{"borough":["Camden"],"maxSafetyLevel":2,"limit":3},"label":"치안 기준으로 동네 찾는 중","agent":"safety-agent"}
+
+: qa-t 14500
+event: tool_start
+data: {"id":"call_1","name":"search_accommodations","args":{"borough":"Camden","maxSafetyLevel":2,"sort":"PRICE_ASC","size":5},"label":"숙소 찾는 중","agent":"accommodation-agent"}
+
+: qa-t 15200
+event: tool_end
+data: {"id":"call_1","name":"search_accommodations","ok":true,"summary":"숙소 5개 찾음 (전체 120개)","agent":"accommodation-agent"}
+
+: qa-t 15300
+event: tool_end
+data: {"id":"call_1","name":"search_lsoas","ok":true,"summary":"LSOA 3곳 찾음 (조건에 맞는 곳 41곳)","agent":"safety-agent"}
+
+: qa-t 31000
+event: agent_end
+data: {"id":"call_b","agent":"accommodation-agent","display_name":"숙소 에이전트","ok":true,"summary":"도구 1번 사용 · 지도 강조 2곳"}
+
+: qa-t 33000
+event: agent_end
+data: {"id":"call_a","agent":"safety-agent","display_name":"치안 에이전트","ok":true,"summary":"도구 1번 사용 · 지도 강조 4곳"}
+
+: qa-t 48000
+event: token
+data: {"text":"Camden에서 기록된"}
+
+: qa-t 48900
+event: token
+data: {"text":" 사건률이 상대적으로 낮은 동네와 그 안의 숙소를 찾았습니다.\n\n- 치안 에이전트 확인: E01000843 (Camden 014A), 치안 2등급\n- 숙소 에이전트 확인: Camden · 개인실 · 침실 1개, 총가격 31.20\n\n치안은 기록된 사건 기준의 상대 비교이고, 숙소 가격도 상대 비교용입니다."}
+
+: qa-t 55000
+event: done
+data: {"session_id":"fake-0015","agent":"orchestrator","answer":"Camden에서 기록된 사건률이 상대적으로 낮은 동네와 그 안의 숙소를 찾았습니다.\n\n- 치안 에이전트 확인: E01000843 (Camden 014A), 치안 2등급\n- 숙소 에이전트 확인: Camden · 개인실 · 침실 1개, 총가격 31.20\n\n치안은 기록된 사건 기준의 상대 비교이고, 숙소 가격도 상대 비교용입니다.","lsoa_codes":["E01000843","E01000846","E01000847"],"boroughs":["Camden"],"tool_calls":[{"name":"search_lsoas","args":{"borough":["Camden"],"maxSafetyLevel":2,"limit":3},"agent":"safety-agent"},{"name":"search_accommodations","args":{"borough":"Camden","maxSafetyLevel":2,"sort":"PRICE_ASC","size":5},"agent":"accommodation-agent"}],"usage":{"model":"fake-model","input_tokens":21000,"output_tokens":500,"reasoning_tokens":200,"cached_input_tokens":0,"total_tokens":21500,"llm_calls":6}}
+

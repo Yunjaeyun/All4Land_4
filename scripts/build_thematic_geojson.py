@@ -76,7 +76,7 @@ def read_airbnb(
     airbnb_json: Path,
     polygons: list,
     tree: STRtree,
-) -> tuple[dict[int, list[float]], dict[str, int]]:
+) -> tuple[dict[int, list[float]], dict[str, int | str]]:
     payload = json.loads(airbnb_json.read_text(encoding="utf-8"))
     prices: dict[int, list[float]] = defaultdict(list)
     unmatched = 0
@@ -96,7 +96,14 @@ def read_airbnb(
     return prices, {
         "sourceRowCount": len(payload["listings"]),
         "matchedRowCount": sum(map(len, prices.values())),
+        # 이름과 달리 "런던 밖"이 아니라 "어느 LSOA 도형에도 안 들어간 행"이다(도형 사이 틈, QA D-3).
+        # 기존에 읽는 코드가 있어 옛 이름도 남기고, 바른 이름을 함께 쓴다.
         "outsideLondonRowCount": unmatched,
+        "unmatchedLsoaRowCount": unmatched,
+        "unmatchedLsoaNote": (
+            "Rows inside London whose point is not covered by any LSOA polygon (gaps between polygons). "
+            "outsideLondonRowCount is the old, misleading name for the same count and is kept for existing readers."
+        ),
     }
 
 

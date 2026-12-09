@@ -23,7 +23,7 @@
             <p class="auth-field-error" th:if="${#fields.hasErrors('loginId')}" th:errors="*{loginId}"></p>
 
             <label for="password">비밀번호</label>
-            <input id="password" type="password" th:field="*{password}" autocomplete="new-password" placeholder="8자 이상" required
+            <input id="password" type="password" th:field="*{password}" autocomplete="new-password" placeholder="8~72자 (한글은 24자까지)" required
                    th:attr="aria-invalid=${#fields.hasErrors('password')}">
             <p class="auth-field-error" th:if="${#fields.hasErrors('password')}" th:errors="*{password}"></p>
 

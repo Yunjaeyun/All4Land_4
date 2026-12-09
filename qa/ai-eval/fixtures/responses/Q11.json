@@ -1,0 +1,26 @@
+{
+  "_comment": "가짜 응답 (채점 스크립트 확인용). {status, done} 모양",
+  "status": 200,
+  "done": {
+    "session_id": "fake-0011",
+    "agent": "orchestrator",
+    "answer": "4명이 묵을 수 있는 슈퍼호스트 숙소 3곳을 찾았습니다. 가격은 상대 비교용으로만 봐 주시기 바랍니다.",
+    "lsoa_codes": [
+      "E01004016"
+    ],
+    "boroughs": [
+      "Southwark"
+    ],
+    "tool_calls": [
+      {
+        "name": "search_accommodations",
+        "args": {
+          "guests": 4,
+          "superhostOnly": true,
+          "size": 50
+        },
+        "agent": "accommodation-agent"
+      }
+    ]
+  }
+}

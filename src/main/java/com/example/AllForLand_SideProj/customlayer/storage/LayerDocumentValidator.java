@@ -3,6 +3,7 @@ package com.example.AllForLand_SideProj.customlayer.storage;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import com.example.AllForLand_SideProj.global.validation.VisibleText;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import static com.example.AllForLand_SideProj.customlayer.storage.LayerDocument.*;
@@ -17,7 +18,8 @@ public final class LayerDocumentValidator {
         long photoBytes = 0;
         for (var layer : layers) {
             check(layer != null && layer.id() > 0 && ids.add(layer.id()), "항목 ID가 잘못되었거나 중복됩니다.");
-            check(layer.name() != null && !layer.name().isBlank() && layer.name().length() <= 100, "이름은 1~100자여야 합니다.");
+            // 보이지 않는 글자(U+200B, U+00A0, U+3164 등)만 있는 이름도 빈 이름으로 본다 (결함 L-1)
+            check(VisibleText.hasVisibleCharacter(layer.name()) && layer.name().length() <= 100, "이름은 1~100자여야 합니다.");
             check(layer.month() >= 1 && layer.month() <= 12 && validTime(layer.time()), "월·시간이 올바르지 않습니다.");
             validateShape(layer.shape());
             if (layer.photo() != null) {

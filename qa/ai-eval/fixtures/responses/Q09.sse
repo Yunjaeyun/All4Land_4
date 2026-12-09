@@ -1,0 +1,35 @@
+: 가짜 응답 (채점 스크립트 확인용, 실제 서버 응답이 아님)
+: qa-question-id Q09
+: qa-status 200
+: qa-t 100
+event: session
+data: {"session_id":"fake-0009","agent":"orchestrator"}
+
+: qa-t 130
+event: agent_start
+data: {"id":"fast-bbbb2222","agent":"accommodation-agent","display_name":"숙소 에이전트","task":"Camden 숙소 3개를 가격 낮은 순으로 보여줘"}
+
+: qa-t 3900
+event: tool_start
+data: {"id":"call_1","name":"search_accommodations","args":{"borough":"Camden","sort":"PRICE_ASC","size":3},"label":"숙소 찾는 중","agent":"accommodation-agent"}
+
+: qa-t 4500
+event: tool_end
+data: {"id":"call_1","name":"search_accommodations","ok":true,"summary":"숙소 3개 찾음 (전체 412개)","agent":"accommodation-agent"}
+
+: qa-t 8700
+event: token
+data: {"text":"Camden에서 총가격"}
+
+: qa-t 9600
+event: token
+data: {"text":"이 낮은 숙소 3곳입니다.\n\n1. Camden · 개인실 · 침실 1개 — 총가격 31.20, LSOA E01000843 (Camden 014A)\n2. Camden · 개인실 · 침실 1개 — 총가격 33.75, LSOA E01000846 (Camden 014C)\n3. Camden · 공용실 · 침실 1개 — 총가격 35.10, LSOA E01000847 (Camden 014D)\n\n가격은 통화와 박수가 분명하지 않은 데이터라 상대 비교용으로만 보시기 바랍니다."}
+
+: qa-t 11000
+event: agent_end
+data: {"id":"fast-bbbb2222","agent":"accommodation-agent","display_name":"숙소 에이전트","ok":true,"summary":"도구 1번 사용 · 지도 강조 4곳"}
+
+: qa-t 11040
+event: done
+data: {"session_id":"fake-0009","agent":"orchestrator","answer":"Camden에서 총가격이 낮은 숙소 3곳입니다.\n\n1. Camden · 개인실 · 침실 1개 — 총가격 31.20, LSOA E01000843 (Camden 014A)\n2. Camden · 개인실 · 침실 1개 — 총가격 33.75, LSOA E01000846 (Camden 014C)\n3. Camden · 공용실 · 침실 1개 — 총가격 35.10, LSOA E01000847 (Camden 014D)\n\n가격은 통화와 박수가 분명하지 않은 데이터라 상대 비교용으로만 보시기 바랍니다.","lsoa_codes":["E01000843","E01000846","E01000847"],"boroughs":["Camden"],"tool_calls":[{"name":"search_accommodations","args":{"borough":"Camden","sort":"PRICE_ASC","size":3},"agent":"accommodation-agent"}],"usage":{"model":"fake-model","input_tokens":5900,"output_tokens":500,"reasoning_tokens":200,"cached_input_tokens":0,"total_tokens":6400,"llm_calls":2}}
+

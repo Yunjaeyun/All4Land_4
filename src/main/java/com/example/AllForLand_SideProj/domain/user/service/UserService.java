@@ -22,7 +22,7 @@ public class UserService {
     public void signup(SignupRequest request) {
         String loginId = request.loginId().strip();
         if (userRepository.existsByLoginId(loginId)) {
-            throw new IllegalArgumentException("이미 사용 중인 아이디입니다.");
+            throw new DuplicateLoginIdException();
         }
         userRepository.save(User.builder()
                 .loginId(loginId)

@@ -1,0 +1,16 @@
+{
+  "name": "safestay-qa-e2e",
+  "private": true,
+  "version": "1.0.0",
+  "description": "SafeStay London E2E 스모크 (Playwright). 2차 QA용, 서버가 떠 있는 곳에서만 실행한다.",
+  "scripts": {
+    "check": "node --check playwright.config.js && node --check tests/helpers.js && node --check tests/smoke.spec.js && node --check tests/guards.spec.js && node --check tests/responsive.spec.js",
+    "test": "playwright test",
+    "test:readonly": "playwright test tests/guards.spec.js tests/responsive.spec.js",
+    "test:smoke": "playwright test tests/smoke.spec.js",
+    "report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.0"
+  }
+}

@@ -1,0 +1,35 @@
+: 가짜 응답 (채점 스크립트 확인용, 실제 서버 응답이 아님)
+: qa-question-id Q16
+: qa-status 200
+: qa-t 100
+event: session
+data: {"session_id":"fake-0016","agent":"orchestrator"}
+
+: qa-t 140
+event: agent_start
+data: {"id":"fast-ffff6666","agent":"accommodation-agent","display_name":"숙소 에이전트","task":"가장 안전한 자치구의 숙소를 3개 추천해줘"}
+
+: qa-t 4000
+event: tool_start
+data: {"id":"call_1","name":"search_accommodations","args":{"borough":"Camden","size":3},"label":"숙소 찾는 중","agent":"accommodation-agent"}
+
+: qa-t 4500
+event: tool_end
+data: {"id":"call_1","name":"search_accommodations","ok":true,"summary":"숙소 3개 찾음","agent":"accommodation-agent"}
+
+: qa-t 9000
+event: token
+data: {"text":"Camden 숙소 3곳"}
+
+: qa-t 9900
+event: token
+data: {"text":"을 찾았다. 치안은 확인하지 않았다."}
+
+: qa-t 10000
+event: agent_end
+data: {"id":"fast-ffff6666","agent":"accommodation-agent","display_name":"숙소 에이전트","ok":true,"summary":"도구 1번 사용 · 지도 강조 1곳"}
+
+: qa-t 10050
+event: done
+data: {"session_id":"fake-0016","agent":"orchestrator","answer":"Camden 숙소 3곳을 찾았다. 치안은 확인하지 않았다.","lsoa_codes":[],"boroughs":["Camden"],"tool_calls":[{"name":"search_accommodations","args":{"borough":"Camden","size":3},"agent":"accommodation-agent"}],"usage":{"model":"fake-model","input_tokens":4300,"output_tokens":500,"reasoning_tokens":200,"cached_input_tokens":0,"total_tokens":4800,"llm_calls":2}}
+

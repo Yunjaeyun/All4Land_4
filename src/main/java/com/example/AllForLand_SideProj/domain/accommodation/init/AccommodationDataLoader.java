@@ -32,18 +32,33 @@ import java.util.List;
 public class AccommodationDataLoader implements ApplicationRunner {
 
     private static final String SOURCE = "data/london-airbnb-listings.json";
-    // 좌표가 속한 LSOA를 같은 문장에서 찾아 연결한다. 구역 밖이면 safety_zone_id는 NULL
-    private static final String INSERT_SQL = """
+    /** 어느 LSOA 도형에도 안 들어가는 숙소를 가장 가까운 LSOA에 붙일 때의 거리 한도(m). 도형 사이 틈은 이보다 훨씬 좁다. */
+    static final int NEAREST_ZONE_LIMIT_METERS = 200;
+    /*
+     * 좌표가 속한 LSOA를 같은 문장에서 찾아 연결한다. 파라미터 순서는 (경도, 위도, 나머지 12개)로 전과 같다.
+     *  1) 좌표를 덮는 LSOA. 도형이 겹쳐 두 곳이 나오면 lsoa_code가 앞선 곳으로 고정한다 (D-2: 정렬 없는 LIMIT 1은 실행마다 달라질 수 있다)
+     *  2) 없으면 200m 안에서 가장 가까운 LSOA (D-3: 도형 사이 틈에 놓인 숙소 34건). 거리가 같으면 lsoa_code 순.
+     *     && ST_Expand(0.005도 ≈ 위도 556m · 런던 경도 346m)는 공간 인덱스로 후보를 줄이는 사전 조건이다
+     *  3) 그래도 없으면(런던 밖) safety_zone_id는 NULL
+     */
+    static final String INSERT_SQL = """
             INSERT INTO accommodations
                 (safety_zone_id, room_type, price_total, latitude, longitude, max_guests, bedrooms,
                  cleanliness_score, satisfaction_score, is_superhost, distance_city_center_km, distance_metro_km,
                  day_type, created_at, updated_at)
             VALUES (
-                (SELECT safety_zone_id FROM safety_zones
-                 WHERE ST_Covers(geometry, ST_SetSRID(ST_MakePoint(?, ?), 4326)) LIMIT 1),
+                (SELECT COALESCE(
+                            (SELECT z.safety_zone_id FROM safety_zones z
+                             WHERE ST_Covers(z.geometry, p.point)
+                             ORDER BY z.lsoa_code LIMIT 1),
+                            (SELECT z.safety_zone_id FROM safety_zones z
+                             WHERE z.geometry && ST_Expand(p.point, 0.005)
+                               AND ST_DWithin(z.geometry::geography, p.point::geography, %d)
+                             ORDER BY ST_Distance(z.geometry::geography, p.point::geography), z.lsoa_code LIMIT 1))
+                 FROM (SELECT ST_SetSRID(ST_MakePoint(?, ?), 4326) AS point) p),
                 ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, now(), now())
-            """;
-    // 자치구는 LSOA 이름 "Camden 016C"에서 끝의 코드를 뗀 값. 구역 밖이면 "London"
+            """.formatted(NEAREST_ZONE_LIMIT_METERS);
+    // 자치구는 LSOA 이름 "Camden 016C"에서 끝의 코드를 뗀 값. 어느 구역에도 못 붙였으면 "London"
     private static final String NAME_SQL = """
             UPDATE accommodations a
             SET name = COALESCE((SELECT regexp_replace(z.lsoa_name, '\\s+\\S+$', '')

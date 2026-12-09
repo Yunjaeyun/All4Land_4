@@ -76,9 +76,17 @@ window.CustomLayerRanking = class {
                 method: "POST", credentials: "same-origin", cache: "no-store",
               headers: { "Content-Type": "application/json", "Accept": "application/json", ...csrfHeaders() }, body: JSON.stringify(payload)
             });
-            if (!response.ok) throw new Error(response.status === 400
-                ? "도형 좌표를 확인하세요. 교차하는 다각형이나 길이·면적이 없는 도형은 집계할 수 없습니다."
-                : "순위를 계산하지 못했습니다. 서버 연결을 확인하고 다시 시도하세요.");
+            if (!response.ok) {
+                // 서버가 400의 이유를 알려 주면(예: 도형이 너무 많거나 복잡함) 그 문구를 보여 준다
+                let reason = null;
+                if (response.status === 400) {
+                    try { reason = (await response.json()).message; } catch { reason = null; }
+                }
+                throw new Error(response.status === 400
+                    ? (typeof reason === "string" && reason ? reason
+                        : "도형 좌표를 확인하세요. 교차하는 다각형이나 길이·면적이 없는 도형은 집계할 수 없습니다.")
+                    : "순위를 계산하지 못했습니다. 서버 연결을 확인하고 다시 시도하세요.");
+            }
             const result = await response.json();
             if (revision !== this.revision) return;
             this.render(result, payload.features, example);

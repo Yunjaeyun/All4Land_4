@@ -1,0 +1,15 @@
+: 가짜 응답 (채점 스크립트 확인용, 실제 서버 응답이 아님)
+: qa-question-id Q03
+: qa-status 200
+: qa-t 100
+event: session
+data: {"session_id":"fake-0003","agent":"orchestrator"}
+
+: qa-t 140
+event: agent_start
+data: {"id":"fast-1234abcd","agent":"safety-agent","display_name":"치안 에이전트","task":"E01004016 동네의 치안 지표를 알려줘"}
+
+: qa-t 30200
+event: error
+data: {"message":"답변을 만드는 중 오류가 발생했습니다 (APIConnectionError). 잠시 후 다시 시도해 주세요."}
+
