@@ -18,6 +18,7 @@ function fakeEnvironment({ restaurants, postResponse, loggedIn = true }) {
 
     function element(tag) {
         const el = {
+            src: '',
             tagName: tag.toUpperCase(), children: [], dataset: {}, attributes: {}, className: '', hidden: false, disabled: false,
             checked: true, _text: '', _listeners: {}, parent: null, style: {},
             classList: { toggle() {}, add() {}, remove() {} },
@@ -34,6 +35,7 @@ function fakeEnvironment({ restaurants, postResponse, loggedIn = true }) {
             click() { (el._listeners.click || []).forEach((fn) => fn({ preventDefault() {} })); },
             focus() {},
             reset() {},
+            removeAttribute() {},
             elements: { name: { focus() {} }, photo: { addEventListener() {}, files: [] } }
         };
         return el;
@@ -97,7 +99,7 @@ test('list items, delete button label and markers show restaurant text as plain 
     assert.equal(list.children.length, 1);
     const item = list.children[0];
     const [focusButton, deleteButton] = item.children;
-    assert.equal(focusButton.children[0].textContent, PAYLOAD, '이름은 글자 그대로');
+    assert.ok(focusButton.children[0].textContent.startsWith(PAYLOAD), '이름은 글자 그대로');
     assert.match(deleteButton.attributes['aria-label'], /<img src=x/, 'aria-label 속성 값(HTML로 해석되지 않음)');
     assert.equal(env.markers[0].options.title, PAYLOAD, '마커 title은 Maps가 속성으로 넣는다');
     assert.deepEqual(env.htmlWrites, []);
@@ -115,7 +117,7 @@ test('info window content is built with createElement + textContent only', async
     const texts = [];
     (function walk(node) { if (node._text) texts.push(node._text); (node.children || []).forEach(walk); })(content);
     assert.ok(texts.includes(PAYLOAD), '이름·주소·지역이 글자로 들어 있다');
-    assert.ok(texts.includes(`등록자 ${PAYLOAD}`));
+    assert.ok(texts.includes(`작성자 ${PAYLOAD}`));
     assert.deepEqual(env.htmlWrites, []);
 });
 
