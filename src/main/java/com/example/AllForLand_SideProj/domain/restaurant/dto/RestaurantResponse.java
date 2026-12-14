@@ -16,7 +16,8 @@ public record RestaurantResponse(
         String lsoaName,
         Integer safetyLevel,
         String authorNickname,
-        boolean mine
+        boolean mine,
+        String photoUrl
 ) {
     public static RestaurantResponse from(Restaurant restaurant, String loginId) {
         SafetyZone zone = restaurant.getSafetyZone();
@@ -31,7 +32,8 @@ public record RestaurantResponse(
                 zone.getLsoaName(),
                 zone.getSafetyLevel(),
                 restaurant.getUser() == null ? null : restaurant.getUser().getNickname(),
-                restaurant.isOwnedBy(loginId)
+                restaurant.isOwnedBy(loginId),
+                restaurant.getPhotoPath()
         );
     }
 }

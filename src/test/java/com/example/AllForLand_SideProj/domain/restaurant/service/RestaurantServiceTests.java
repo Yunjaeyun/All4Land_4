@@ -19,7 +19,8 @@ class RestaurantServiceTests {
 
     private final RestaurantRepository restaurantRepository = mock(RestaurantRepository.class);
     private final RestaurantService restaurantService =
-            new RestaurantService(restaurantRepository, mock(SafetyZoneRepository.class), mock(UserRepository.class));
+            new RestaurantService(restaurantRepository, mock(SafetyZoneRepository.class), mock(UserRepository.class),
+                    mock(RestaurantPhotoStorage.class));
 
     @Test
     void ownerCanDeleteOwnRestaurant() {
