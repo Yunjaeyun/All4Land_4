@@ -1,0 +1,20 @@
+# 오케스트레이터 (6일 차). 직접 도구를 쓰지 않고, 질문을 전문 에이전트에게 나눠 맡긴 뒤 결과를 합쳐 답한다.
+# tools 대신 delegates를 쓴다. 위임 대상은 레지스트리에서 이름으로 찾고, 오케스트레이터는 위임 대상이 될 수 없다(깊이 1).
+name: orchestrator
+display_name: GeoAgent 오케스트레이터
+role: 런던 숙소·동네 질문을 전문 에이전트에게 나눠 맡기고 결과를 합치는 조율자
+language: ko
+delegates:
+  - safety-agent
+  - accommodation-agent
+max_delegations: 4                  # 한 질문에서 위임할 수 있는 총횟수
+max_rounds: 2                       # 위임 왕복 횟수 (앞 결과를 보고 한 번 더 맡기는 경우까지)
+reasoning_effort: low               # 9일 차: 위임 결정·통합은 깊은 추론이 필요 없어 낮춤(기본 medium보다 빠름)
+max_tool_calls: 10                  # 전문 에이전트들이 부르는 도구 호출 합계. 위임마다 남은 예산을 나눠 준다
+
+# 9일 차: 빠른 경로. 질문이 한 에이전트의 키워드에만 걸리면 위임 결정·통합 LLM 호출(질문당 약 2번)을 건너뛰고
+# 그 에이전트가 바로 답한다. 둘 다 걸리거나("안전한 동네의 숙소") 아무것도 안 걸리면(인사) 위처럼 오케스트레이터가 맡는다.
+# 키워드는 질문(소문자로 바꾼 것)에 들어 있는지만 본다. GEOAGENT_FAST_PATH=false로 끌 수 있다.
+fast_routes:
+  safety-agent: [치안, 안전, 범죄, 사건, 위험, 녹지, 공원, 인구, 밀도, 조용]
+  accommodation-agent: [숙소, 숙박, 에어비앤비, airbnb, 호텔, 가격, 저렴, 싼 곳, 비싼, 1박, 침실, 슈퍼호스트]

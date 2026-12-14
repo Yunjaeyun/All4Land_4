@@ -21,6 +21,7 @@ public record AccommodationResponse(
         BigDecimal distanceCityCenterKm,
         BigDecimal distanceMetroKm,
         String dayType,
+        String lsoaCode,
         String lsoaName,
         Integer safetyLevel,
         Integer rank,
@@ -38,6 +39,7 @@ public record AccommodationResponse(
                 a.getLatitude(), a.getLongitude(), a.getMaxGuests(), a.getBedrooms(),
                 a.getCleanlinessScore(), a.getSatisfactionScore(), a.getIsSuperhost(),
                 a.getDistanceCityCenterKm(), a.getDistanceMetroKm(), a.getDayType(),
+                zone == null ? null : zone.getLsoaCode(),
                 zone == null ? null : zone.getLsoaName(),
                 zone == null ? null : zone.getSafetyLevel(),
                 rank,
@@ -49,7 +51,7 @@ public record AccommodationResponse(
         return new AccommodationResponse(
                 id, name, roomType, priceTotal, latitude, longitude, maxGuests, bedrooms,
                 cleanlinessScore, satisfactionScore, isSuperhost, distanceCityCenterKm, distanceMetroKm,
-                dayType, lsoaName, safetyLevel, rank, favorited
+                dayType, lsoaCode, lsoaName, safetyLevel, rank, favorited
         );
     }
 }

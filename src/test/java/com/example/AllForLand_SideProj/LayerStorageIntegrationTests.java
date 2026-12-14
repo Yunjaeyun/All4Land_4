@@ -1,19 +1,20 @@
 package com.example.AllForLand_SideProj;
 
-import java.net.CookieManager;
-import java.net.CookiePolicy;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.core.env.Environment;
 import org.springframework.test.context.ActiveProfiles;
 import static org.junit.jupiter.api.Assertions.*;
 
+/**
+ * /api/custom-layers/**는 로그인이 필요하고(SecurityConfig) 쓰기 요청은 CSRF 토큰이 필요하다.
+ * map-only에는 DB 사용자가 없으므로 테스트 전용 사용자(TestLoginUser)로 폼 로그인한다.
+ */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@Import(TestLoginUser.class)
 @ActiveProfiles("map-only")
 class LayerStorageIntegrationTests {
     @Autowired private Environment environment;
@@ -23,15 +24,22 @@ class LayerStorageIntegrationTests {
             {"lat":51.5,"lng":-0.1},{"lat":51.6,"lng":-0.1},{"lat":51.5,"lng":-0.2}]}}]}
         """;
 
-    private HttpClient client() {
-        return HttpClient.newBuilder().cookieHandler(new CookieManager(null, CookiePolicy.ACCEPT_ALL)).build();
+    private BrowserSession client() throws Exception {
+        var session = new BrowserSession(environment.getProperty("local.server.port", Integer.class));
+        session.login(TestLoginUser.USERNAME, TestLoginUser.PASSWORD);
+        return session;
     }
-    private HttpResponse<String> request(HttpClient client, String method, String query, String body) throws Exception {
-        var uri = URI.create("http://localhost:" + environment.getProperty("local.server.port") + "/api/custom-layers" + query);
-        var builder = HttpRequest.newBuilder(uri);
-        if (body == null) builder.GET();
-        else builder.header("Content-Type", "application/json").method(method, HttpRequest.BodyPublishers.ofString(body));
-        return client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+    private HttpResponse<String> request(BrowserSession client, String method, String query, String body) throws Exception {
+        String path = "/api/custom-layers" + query;
+        return body == null ? client.get(path) : client.sendJson(method, path, body);
+    }
+
+    @Test
+    void anonymousUsersCannotReadOrWriteTheLayer() throws Exception {
+        try (var anonymous = new BrowserSession(environment.getProperty("local.server.port", Integer.class))) {
+            assertEquals(401, request(anonymous, "GET", "", null).statusCode());
+            assertEquals(401, request(anonymous, "PUT", "", LAYER).statusCode());
+        }
     }
 
     @Test
