@@ -344,7 +344,7 @@ CORS: AI 서버에는 CORS 설정이 없다. 4일 차에 Spring 중계로 정해
 ## 5. `GET /health`
 
 ```json
-{ "status": "ok", "model": "gpt-5-mini", "openai_key_configured": true, "spatial_api_base_url": "http://localhost:8080",
+{ "status": "ok", "model": "gpt-5.4-mini", "openai_key_configured": true, "spatial_api_base_url": "http://localhost:8080",
   "agents": ["accommodation-agent", "geo-agent", "orchestrator", "safety-agent"] }
 ```
 

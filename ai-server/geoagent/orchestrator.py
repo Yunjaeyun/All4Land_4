@@ -39,7 +39,7 @@ from collections.abc import Callable
 from typing import Annotated, Any, Literal, TypedDict
 
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import AIMessage, AIMessageChunk, AnyMessage, HumanMessage, SystemMessage, ToolMessage
+from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.tools import BaseTool, StructuredTool
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.config import get_stream_writer
@@ -52,7 +52,7 @@ from geoagent import timing
 from geoagent.agent_spec import AgentSpec
 from geoagent.graph import new_turn_input
 from geoagent.registry import AgentRegistry
-from geoagent.schemas import message_text
+from geoagent.schemas import AnswerTokenFilter, message_text
 
 logger = logging.getLogger(__name__)
 
@@ -341,13 +341,14 @@ def build_orchestrator_graph(
         streamed = False
         modes = ["custom", "messages", "values"] if stream_answer else ["custom", "values"]
         started = timing.now()
+        answer_filter = AnswerTokenFilter()  # Responses API의 commentary(도구 호출 전 안내) 조각을 거른다
         try:
             graph = specialist_graph(member)
             async for mode, chunk in graph.astream(turn, {"recursion_limit": SPECIALIST_RECURSION_LIMIT}, stream_mode=modes):
                 if mode == "custom" and isinstance(chunk, dict) and "event" in chunk:
                     emit({"event": chunk["event"], "data": {**chunk["data"], "agent": member.name}})
                 elif mode == "messages":
-                    text = _answer_chunk(*chunk)
+                    text = _answer_chunk(answer_filter, *chunk)
                     if text:
                         streamed = True
                         emit({"event": "token", "data": {"text": text}})
@@ -485,13 +486,12 @@ def build_orchestrator_graph(
     return graph.compile(checkpointer=checkpointer)
 
 
-def _answer_chunk(message: Any, metadata: dict[str, Any]) -> str:
-    """빠른 경로: 전문 에이전트 그래프의 agent 노드가 쓰는 답 텍스트 조각만. 도구 호출 조각·도구 결과는 버린다."""
-    if metadata.get("langgraph_node") != "agent" or not isinstance(message, (AIMessage, AIMessageChunk)):
+def _answer_chunk(answer_filter: AnswerTokenFilter, message: Any, metadata: dict[str, Any]) -> str:
+    """빠른 경로: 전문 에이전트 그래프의 agent 노드가 쓰는 답 텍스트 조각만.
+    도구 호출 조각·도구 결과·추론 블록·commentary는 버린다(`AnswerTokenFilter`)."""
+    if metadata.get("langgraph_node") != "agent":
         return ""
-    if message.tool_calls or getattr(message, "tool_call_chunks", None):
-        return ""
-    return message_text(message)
+    return answer_filter.text(message)
 
 
 def _add(target: list[str], value: Any) -> None:

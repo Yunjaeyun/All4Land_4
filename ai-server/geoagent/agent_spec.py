@@ -31,7 +31,9 @@ REQUIRED_SOUL_SECTIONS = ("## How I work", "## Never")
 NAME_PATTERN = re.compile(r"^[a-z][a-z0-9-]*$")
 DEFAULT_TOOL_LABEL = "도구 실행 중"
 # 9일 차: OpenAI 추론 모델(gpt-5 계열)의 reasoning_effort. 낮을수록 빠르고 싸다.
-REASONING_EFFORTS = ("minimal", "low", "medium", "high")
+# 2026-12-14: Responses API의 reasoning.effort 값. 모델마다 받는 값이 다르다(minimal은 옛 gpt-5 계열,
+# none·xhigh는 gpt-5.1 이후 계열). 모델이 받지 않는 값이면 OpenAI가 400을 낸다. 지금 정의들은 모두 low를 쓴다.
+REASONING_EFFORTS = ("none", "minimal", "low", "medium", "high", "xhigh")
 
 
 @dataclass(frozen=True)

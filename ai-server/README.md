@@ -33,7 +33,7 @@ pip install -e ".[dev]"
 | 변수 | 기본값 | 설명 |
 |---|---|---|
 | `OPENAI_API_KEY` | (없음) | 없으면 `/chat`이 503, `/health`는 동작 |
-| `OPENAI_MODEL` | `gpt-5-mini` | 저렴한 범용 모델. 다른 모델로 바꾸려면 지정 |
+| `OPENAI_MODEL` | `gpt-5.4-mini` | 저렴한 범용 모델. 다른 모델로 바꾸려면 지정. 호출은 Responses API(`/v1/responses`) — 2026-12-14 `gpt-5-mini` 폐기로 변경 |
 | `SPATIAL_API_BASE_URL` | `http://localhost:8080` | Spring 주소 |
 | `SPATIAL_API_TIMEOUT_SECONDS` | `10` | Spring 호출 타임아웃(초) |
 | `AGENTS_DIR` | `ai-server/agents` | 에이전트 정의 폴더들이 있는 곳 |
@@ -248,7 +248,7 @@ Orca 봇처럼 **에이전트 하나 = 폴더 하나**다. 코드 수정 없이 
 name: geo-agent                 # 폴더 이름과 같아야 함 (소문자·숫자·하이픈)
 display_name: GeoAgent
 role: 런던 숙소·동네 공간분석 도우미
-# model: gpt-5-mini             # (선택) 이 에이전트만 다른 모델
+# model: gpt-5.4-mini           # (선택) 이 에이전트만 다른 모델
 max_tool_calls: 8
 tools:                          # 쓸 수 있는 도구: SSE tool_start의 진행 문구
   search_lsoas: "동네 조건 비교 중"

@@ -22,12 +22,10 @@ import logging
 from collections.abc import AsyncIterator, Sequence
 from typing import Any
 
-from langchain_core.messages import AIMessage
-
 from geoagent import timing
 from geoagent.graph import turn_input
 from geoagent.runtime import run_config
-from geoagent.schemas import chat_response, message_text
+from geoagent.schemas import AnswerTokenFilter, chat_response
 from geoagent.usage import UsageCollector, with_collector
 
 logger = logging.getLogger(__name__)
@@ -47,6 +45,7 @@ async def chat_events(
     final_state: dict[str, Any] | None = None
     usage = UsageCollector()  # 10일 차: 이 질문에 쓴 토큰(모든 단계 합계) → done.usage
     config = with_collector(run_config(agent, session_id), usage)
+    answer_filter = AnswerTokenFilter()  # Responses API 블록 리스트 조각에서 답 텍스트만 (commentary·추론·도구 호출 제외)
     started, first_token, route = timing.now(), None, "agent"
     try:
         turn = await turn_input(graph, config, message, history)
@@ -60,7 +59,7 @@ async def chat_events(
                         first_token = timing.now()
                     yield chunk["event"], chunk["data"]
             elif mode == "messages":
-                text = _answer_token(*chunk)
+                text = _answer_token(answer_filter, *chunk)
                 if text:
                     if first_token is None:
                         first_token = timing.now()
@@ -80,13 +79,15 @@ async def chat_events(
     yield "done", chat_response(session_id, agent, final_state, usage.summary(model)).model_dump()
 
 
-def _answer_token(message: Any, metadata: dict[str, Any]) -> str:
-    """agent 노드 LLM이 낸 텍스트 조각만 고른다. 도구 호출 조각·ToolMessage·사용자 입력은 버린다."""
-    if metadata.get("langgraph_node") not in ANSWER_NODES or not isinstance(message, AIMessage):
+def _answer_token(answer_filter: AnswerTokenFilter, message: Any, metadata: dict[str, Any]) -> str:
+    """agent 노드 LLM이 낸 텍스트 조각만 고른다. 도구 호출 조각·ToolMessage·사용자 입력은 버린다.
+
+    Responses API에서는 조각의 content가 문자열이 아니라 블록 리스트(`[{"type": "text", "text": "안", "index": 1}]`)이고,
+    추론(reasoning) 블록·도구 호출 전 안내(phase="commentary")가 섞일 수 있어 `AnswerTokenFilter`로 거른다.
+    """
+    if metadata.get("langgraph_node") not in ANSWER_NODES:
         return ""
-    if message.tool_calls or getattr(message, "tool_call_chunks", None):
-        return ""
-    return message_text(message)
+    return answer_filter.text(message)
 
 
 def format_sse(event: str, data: dict[str, Any]) -> str:

@@ -111,6 +111,7 @@ GEOAGENT_INTERNAL_TOKEN=<openssl rand -hex 32 로 만든 값>
 - `OPENAI_API_KEY`: **GitHub Secrets가 아니라 VM의 `.env`에** 둡니다. CI는 이미지만 만들고, 키는 VM에서 컨테이너를 띄울 때 들어갑니다(이미지 안에 키가 없음). 비워 두면 채팅만 503("OPENAI_API_KEY가 설정되지 않았습니다")이고 나머지 기능은 동작합니다.
 - `GEOAGENT_INTERNAL_TOKEN`: backend와 ai-server가 같은 값을 읽습니다. **없으면 `docker compose` 명령이 바로 실패**하도록 해 두었습니다(운영에서 토큰 검사가 꺼진 채로 뜨지 않게). 값은 `openssl rand -hex 32`로 만듭니다.
 - 운영 `OPENAI_API_KEY`는 로컬에서 쓰던 키와 나누고, OpenAI 대시보드에서 월 사용 한도를 걸어 두는 것을 권장합니다.
+- `OPENAI_MODEL`(선택): 비우거나 없으면 AI 서버 기본값 `gpt-5.4-mini`를 씁니다(`docker-compose.prod.yml`이 빈 값을 넘기고, 빈 값은 기본값으로 처리). AI 서버는 2026-12-14부터 OpenAI **Responses API**(`/v1/responses`)로 호출하므로 `gpt-5.4-mini` 같은 새 모델도 도구 + `reasoning_effort`를 함께 쓸 수 있습니다. 2026-12-14 장애 때 임시로 넣은 `OPENAI_MODEL=gpt-5.1`은 이 변경을 배포한 뒤 지우세요. `gpt-5-mini`는 폐기되어 404가 납니다.
 
 ## 메모리 계획 (e2-micro, RAM 1GB, 7일 차)
 

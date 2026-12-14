@@ -28,8 +28,10 @@ class Settings(BaseSettings):
 
     openai_api_key: SecretStr | None = None
     # 저렴한 범용 모델. 바꾸려면 OPENAI_MODEL 환경변수를 지정한다.
-    openai_model: str = "gpt-5-mini"
-    # 9일 차: 에이전트 정의(agent.yaml)에 reasoning_effort가 없을 때 쓰는 값. 비우면 모델 기본값(gpt-5-mini는 medium).
+    # 2026-12-14: gpt-5-mini가 폐기(404)되어 gpt-5.4-mini로 바꿨다. 호출은 Responses API(runtime.chat_model_options).
+    openai_model: str = "gpt-5.4-mini"
+    # 9일 차: 에이전트 정의(agent.yaml)에 reasoning_effort가 없을 때 쓰는 값. 비우면 모델 기본값.
+    # Responses API에는 reasoning={"effort": 값}으로 보낸다.
     openai_reasoning_effort: str | None = None
     spatial_api_base_url: str = "http://localhost:8080"
     spatial_api_timeout_seconds: float = 10.0
