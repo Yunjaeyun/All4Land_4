@@ -18,6 +18,8 @@ import logging
 import time
 from typing import Any
 
+from geoagent.usage import token_detail
+
 logger = logging.getLogger("geoagent.timing")
 
 
@@ -26,13 +28,13 @@ def now() -> float:
 
 
 def usage_of(message: Any) -> dict[str, int]:
-    """LangChain AIMessage의 usage_metadata에서 입력·출력·추론 토큰 수. 없으면 0."""
+    """LangChain AIMessage의 usage_metadata에서 입력·출력·추론 토큰 수. 없으면 0.
+    추론 토큰은 Responses API의 service_tier 접두어 키(flex_reasoning 등)까지 `usage.token_detail` 규칙으로 센다."""
     usage = getattr(message, "usage_metadata", None) or {}
-    details = usage.get("output_token_details") or {}
     return {
         "in": int(usage.get("input_tokens") or 0),
         "out": int(usage.get("output_tokens") or 0),
-        "reasoning": int(details.get("reasoning") or 0),
+        "reasoning": token_detail(usage.get("output_token_details"), "reasoning"),
     }
 
 

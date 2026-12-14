@@ -148,7 +148,7 @@ def test_empty_env_values_fall_back_to_defaults(monkeypatch):
     monkeypatch.setenv("OPENAI_MODEL", "")
     monkeypatch.setenv("OPENAI_API_KEY", "")
     s = Settings(_env_file=None)
-    assert s.openai_model == "gpt-5-mini"
+    assert s.openai_model == "gpt-5.4-mini"
     assert s.has_openai_key is False
     assert s.spatial_api_base_url == "http://localhost:8080"
     assert s.default_agent == "orchestrator"  # 6일 차: 기본 에이전트 = 오케스트레이터

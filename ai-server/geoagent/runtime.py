@@ -74,6 +74,31 @@ def make_graph_factory(
     return factory
 
 
+def chat_model_options(spec: AgentSpec, settings: Settings) -> dict[str, Any]:
+    """`ChatOpenAI` 생성 인자(API 키 제외). 키 없이 테스트할 수 있게 따로 뺐다.
+
+    2026-12-14: Responses API(`/v1/responses`)로 바꿨다. gpt-5.4-mini 등 새 모델은 `/v1/chat/completions`에서
+    함수 도구와 `reasoning_effort`를 함께 받지 않는다(400). Responses API에서는 추론 강도를 `reasoning={"effort": ...}`로 보낸다.
+    - `output_version="responses/v1"`: AIMessage.content가 블록 리스트(`[{"type": "text", "text": ...}, {"type": "reasoning", ...}]`)로
+      온다. langchain-openai 1.x의 기본값이지만 환경변수 `LC_OUTPUT_VERSION`에 흔들리지 않게 고정한다.
+      텍스트는 `schemas.message_text`·`schemas.AnswerTokenFilter`가 꺼낸다.
+    - `stream_usage`: Responses API는 스트리밍 마지막 이벤트(`response.completed`)에 항상 usage를 주므로 설정과 무관하다.
+      Chat Completions로 되돌릴 때를 위해 켜 둔다.
+    """
+    options: dict[str, Any] = {
+        "model": spec.model or settings.openai_model,
+        "timeout": 60,
+        "max_retries": 2,
+        "use_responses_api": True,
+        "output_version": "responses/v1",
+        "stream_usage": True,  # 9일 차: 스트리밍 중에도 토큰 사용량(추론 토큰 포함)을 받아 timing 로그에 쓴다
+    }
+    effort = spec.reasoning_effort or settings.openai_reasoning_effort
+    if effort:
+        options["reasoning"] = {"effort": effort}
+    return options
+
+
 def build_default_runtime(settings: Settings) -> AgentRuntime:
     """실제 구성: Spring 비동기 클라이언트 + 도구 + 레지스트리 + (지연) OpenAI LLM + 메모리 체크포인터."""
     client = SpatialApiClient(settings.spatial_api_base_url, timeout=settings.spatial_api_timeout_seconds)
@@ -86,18 +111,7 @@ def build_default_runtime(settings: Settings) -> AgentRuntime:
 
         if not settings.has_openai_key:
             raise RuntimeError("OPENAI_API_KEY가 설정되지 않았습니다. 저장소 루트 .env 또는 환경변수에 넣으세요.")
-        options: dict[str, Any] = {}
-        effort = spec.reasoning_effort or settings.openai_reasoning_effort
-        if effort:
-            options["reasoning_effort"] = effort
-        return ChatOpenAI(
-            model=spec.model or settings.openai_model,
-            api_key=settings.openai_api_key,
-            timeout=60,
-            max_retries=2,
-            stream_usage=True,  # 9일 차: 스트리밍 중에도 토큰 사용량(추론 토큰 포함)을 받아 timing 로그에 쓴다
-            **options,
-        )
+        return ChatOpenAI(api_key=settings.openai_api_key, **chat_model_options(spec, settings))
 
     factory = make_graph_factory(registry, tools, llm_for, checkpointer, fast_path=settings.geoagent_fast_path)
     return AgentRuntime(registry, factory, settings.default_agent)

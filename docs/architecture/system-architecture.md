@@ -146,7 +146,7 @@ compose·Dockerfile·CI는 작성만 했고, 서버·Docker 실행 확인은 마
 ```mermaid
 flowchart LR
     Browser["사용자 브라우저<br/>지도 + AI 분석 채팅 패널"]
-    OpenAI["OpenAI API<br/>(gpt-5-mini)"]
+    OpenAI["OpenAI API<br/>(gpt-5.4-mini, Responses API)"]
 
     subgraph VM["GCP VM (e2-micro, 1GB + 스왑 2GB) · docker compose"]
         Backend["backend · Spring Boot<br/>80→8080, mem 448m<br/>로그인·호출 제한·SSE 중계·대화 저장<br/>공간 API /api/agent/**"]
