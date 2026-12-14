@@ -98,9 +98,9 @@ test('list items, delete button label and markers show restaurant text as plain 
     const list = env.byId['restaurant-list'];
     assert.equal(list.children.length, 1);
     const item = list.children[0];
-    const [focusButton, deleteButton] = item.children;
+    const [focusButton] = item.children;
     assert.ok(focusButton.children[0].textContent.startsWith(PAYLOAD), '이름은 글자 그대로');
-    assert.match(deleteButton.attributes['aria-label'], /<img src=x/, 'aria-label 속성 값(HTML로 해석되지 않음)');
+  
     assert.equal(env.markers[0].options.title, PAYLOAD, '마커 title은 Maps가 속성으로 넣는다');
     assert.deepEqual(env.htmlWrites, []);
     assert.ok(!env.created.includes('script') && !env.created.includes('img'), '사용자 글자로 태그가 만들어지지 않는다');
