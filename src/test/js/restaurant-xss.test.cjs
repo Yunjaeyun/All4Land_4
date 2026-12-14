@@ -34,7 +34,7 @@ function fakeEnvironment({ restaurants, postResponse, loggedIn = true }) {
             click() { (el._listeners.click || []).forEach((fn) => fn({ preventDefault() {} })); },
             focus() {},
             reset() {},
-            elements: { name: { focus() {} } }
+            elements: { name: { focus() {} }, photo: { addEventListener() {}, files: [] } }
         };
         return el;
     }
