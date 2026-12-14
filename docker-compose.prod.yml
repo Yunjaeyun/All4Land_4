@@ -33,18 +33,16 @@ services:
     environment:
       DB_URL: jdbc:postgresql://db:5432/${POSTGRES_DB}
       DB_USERNAME: ${POSTGRES_USER}
+      DB_USERNAME: ${POSTGRES_USER}
       DB_PASSWORD: ${POSTGRES_PASSWORD}
       GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY}
       UPLOAD_RESTAURANT_DIR: /app/uploads/restaurants
-    volumes:
-      # 맛집 사진은 VM의 ./uploads 폴더에 남는다 (컨테이너를 새로 만들어도 사진이 유지됨)
-      - ./uploads:/app/uploads
-    mem_limit: 512m
-    ports:
-      - "80:8080"
       # GeoAgent: 내부 네트워크의 서비스 이름으로 AI 서버를 부른다
       GEOAGENT_AI_SERVER_URL: http://ai-server:8000
       GEOAGENT_INTERNAL_TOKEN: ${GEOAGENT_INTERNAL_TOKEN:?VM .env에 GEOAGENT_INTERNAL_TOKEN을 넣으세요 (docs/deploy.md)}
+    volumes:
+      # 맛집 사진은 VM의 ./uploads 폴더에 남는다 (컨테이너를 새로 만들어도 사진이 유지됨)
+      - ./uploads:/app/uploads
     # JVM 힙은 이 값의 75%(Dockerfile의 MaxRAMPercentage)
     mem_limit: 448m
     ports:
