@@ -42,7 +42,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
-
+import com.example.AllForLand_SideProj.domain.restaurant.service.RestaurantPhotoStorage;
 /**
  * [테스트 보고서] 통합 테스트(블랙박스 위주) + 보안 테스트(코드 수준) — 맛집 API.
  *
@@ -53,7 +53,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * docs/testing/test-report.md
  */
 @WebMvcTest(controllers = RestaurantController.class)
-@Import({SecurityConfig.class, RestaurantService.class})
+@Import({SecurityConfig.class, RestaurantService.class, RestaurantPhotoStorage.class})
 class RestaurantApiIntegrationTests {
 
     private static final String API = "/api/restaurants";
