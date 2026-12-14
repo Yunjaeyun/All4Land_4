@@ -111,6 +111,14 @@ public class AccommodationService {
             if (request.minSatisfaction() != null) {
                 predicates.add(cb.greaterThanOrEqualTo(root.get("satisfactionScore"), request.minSatisfaction()));
             }
+            if (request.lsoaCode() != null && !request.lsoaCode().isBlank()) {
+                predicates.add(cb.equal(zone.get("lsoaCode"), request.lsoaCode().strip().toUpperCase()));
+            }
+            if (request.borough() != null && !request.borough().isBlank()) {
+                // LSOA 이름은 '자치구 + 공백 + 일련번호'(예: Camden 001A)라서 접두어로 자치구를 판별한다
+                String prefix = escapeLike(request.borough().strip().toLowerCase()) + " %";
+                predicates.add(cb.like(cb.lower(zone.get("lsoaName")), prefix, '\\'));
+            }
             if (safestTop) {
                 predicates.add(cb.isNotNull(zone.get("id")));
                 if (query.getResultType() != Long.class) {

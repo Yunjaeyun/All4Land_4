@@ -47,7 +47,8 @@
 
     /* iOS는 16px 미만 입력창에 포커스하면 화면을 확대한다 */
     aside.map-panel input:not([type="checkbox"]):not([type="radio"]):not([type="color"]),
-    aside.map-panel select { font-size: 16px; }
+    aside.map-panel select,
+    aside.map-panel textarea { font-size: 16px; }
 
     .accommodation-info { width: min(272px, calc(100vw - 96px)); }
     .accommodation-info .acc-pano { height: 130px; }

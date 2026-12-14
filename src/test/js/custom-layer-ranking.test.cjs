@@ -19,6 +19,8 @@ function setup() {
     };
     env.document.getElementById('personal-ranking-results').querySelectorAll = () =>
         env.document.getElementById('personal-ranking-results').children.flatMap(row => row.children);
+    // 실제 화면은 csrf.js가 전역 csrfHeaders()를 만든다 (로그인 기능 a1d40cb 이후 ranking.js가 사용)
+    env.context.csrfHeaders = () => ({ 'X-CSRF-TOKEN': 'test-token' });
     vm.runInContext(fs.readFileSync(path.resolve(__dirname, '../../main/resources/static/js/custom-layer/ranking.js'), 'utf8'), env.context);
     const handlers = {};
     env.context.window.addEventListener = (name, callback) => { handlers[name] = callback; };

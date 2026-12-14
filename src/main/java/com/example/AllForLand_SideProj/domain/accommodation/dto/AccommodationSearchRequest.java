@@ -46,10 +46,14 @@ public record AccommodationSearchRequest(
         @Max(value = 100, message = "페이지 크기는 100 이하로 입력해 주세요.")
         Integer size,
         
-        Boolean safestTop
+        Boolean safestTop,
 
-    
-        
-        
+        // LSOA 코드 정확히 일치 (예: E01000001). GeoAgent가 지역을 고른 뒤 숙소를 찾을 때 쓴다
+        @Pattern(regexp = "^[Ee]0\\d{7}$", message = "LSOA 코드 형식이 아닙니다 (예: E01000001).")
+        String lsoaCode,
+
+        // 자치구 이름 정확히 일치 (대소문자 무시, 예: Camden)
+        @Size(max = 50, message = "자치구 이름은 50자 이하로 입력해 주세요.")
+        String borough
 ) {
 }
