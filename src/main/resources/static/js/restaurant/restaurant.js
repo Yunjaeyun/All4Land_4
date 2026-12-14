@@ -438,6 +438,7 @@ async function initRestaurants(map) {
 
     window.addEventListener("app:menu", (event) => {
         if (event.detail.menu !== "restaurant" && (picking || !form.hidden)) resetAdding();
+        if (event.detail.menu !== "restaurant") infoWindow.close();
         syncMapStyles();
     });
 

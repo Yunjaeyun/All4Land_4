@@ -19,7 +19,7 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
-
+import static org.mockito.Mockito.mock;
 /**
  * [테스트 보고서] 단위 테스트(화이트박스) — RestaurantService의 등록·조회.
  * 기존 RestaurantServiceTests는 삭제 권한만 다루므로, 등록(정리·반올림·LSOA 확인·사용자 확인)과
@@ -32,7 +32,7 @@ class RestaurantServiceCreateAndFindTests {
     private final SafetyZoneRepository safetyZoneRepository = mock(SafetyZoneRepository.class);
     private final UserRepository userRepository = mock(UserRepository.class);
     private final RestaurantService service =
-            new RestaurantService(restaurantRepository, safetyZoneRepository, userRepository);
+    		new RestaurantService(restaurantRepository, safetyZoneRepository, userRepository, mock(RestaurantPhotoStorage.class));
 
     private final User owner = User.builder().loginId("owner").nickname("주인").build();
     private final SafetyZone zone = SafetyZone.builder().lsoaCode("E01000001").lsoaName("City of London 001A").safetyLevel(2).build();

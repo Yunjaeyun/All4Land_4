@@ -16,7 +16,9 @@
         * { box-sizing: border-box; }
         html, body { width: 100%; height: 100%; margin: 0; background: var(--paper, #f2eee6); }
         #map { width: 100%; height: calc(100% - var(--app-header-height)); }
+        [hidden] { display: none !important; }
 
+        /* 다른 메뉴 패널과 공유하는 기본 패널 */
         .map-panel {
             position: fixed;
             z-index: 2;
@@ -33,64 +35,119 @@
             scrollbar-width: none;
         }
         .map-panel::-webkit-scrollbar { display: none; }
-
         h1 { margin: 0 0 4px; color: var(--ink); font-size: 22px; letter-spacing: -0.4px; }
+        /* 맛집·숙소 패널의 설명 문구가 함께 쓰는 스타일 */
         .description { margin: 0 0 16px; color: var(--ink-2); font-size: 12px; line-height: 1.5; }
         .status, .attribution { margin-top: 12px; color: var(--ink-3); font-size: 10px; line-height: 1.45; }
-        [hidden] { display: none !important; }
 
-        .step-title { margin: 0 0 10px; color: var(--ink); font-size: 14px; font-weight: 700; }
-        .rank-section { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--seg); }
-        .borough-rank { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
-        .borough-rank li { display: flex; }
-        .borough-rank button { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 1px solid var(--line-2); border-radius: 14px; background: #ffffff; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
-        .borough-rank button:hover, .borough-rank button[aria-pressed="true"] { border-color: var(--sage); }
-        .borough-rank .num { flex: none; width: 22px; color: var(--ink-3); font-size: 12px; text-align: center; }
-        .borough-rank .chip { flex: none; width: 10px; height: 10px; border-radius: 50%; }
-        .borough-rank .name { flex: 1; min-width: 0; font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .borough-rank .value { flex: none; color: var(--ink-2); font-size: 12px; }
+        /* 안전한 동네 패널 */
+        #map-panel { width: min(300px, calc(100vw - 32px)); padding: 20px 20px 16px; border-radius: 20px; box-shadow: 0 10px 30px rgba(43, 42, 39, 0.12); }
+        .sg-head h1 { margin: 0; font-size: 20px; letter-spacing: -0.3px; }
+        .sg-sub { margin: 4px 0 16px; color: var(--ink-3); font-size: 12px; line-height: 1.5; }
+        .theme-tabs { display: flex; gap: 14px; margin: 0 0 16px; border-bottom: 1px solid var(--seg); overflow-x: auto; scrollbar-width: none; }
+        .theme-tab { position: relative; flex: none; padding: 0 0 9px; border: 0; background: none; color: var(--ink-3); font: inherit; font-size: 13px; white-space: nowrap; cursor: pointer; }
+        .theme-tab::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--ink); transform: scaleX(0); transition: transform 0.2s ease; }
+        .theme-tab:hover:not(:disabled) { color: var(--ink-2); }
+        .theme-tab[aria-pressed="true"] { color: var(--ink); font-weight: 700; }
+        .theme-tab[aria-pressed="true"]::after { transform: scaleX(1); }
+        .theme-tab:disabled { cursor: default; opacity: 0.5; }
+        .theme-tab:focus-visible { outline: 2px solid var(--sage); outline-offset: 3px; border-radius: 4px; }
 
-        .theme-list { display: grid; gap: 8px; margin: 0 0 16px; padding: 0; border: 0; min-width: 0; }
-        .theme-list legend { margin-bottom: 8px; padding: 0; color: var(--ink-2); font-size: 12px; font-weight: 500; }
-        .legend { margin-top: 0; }
+        .legend { margin-bottom: 0; }
         .legend-heading { margin: 0 0 10px; color: var(--ink); font-size: 13px; font-weight: 700; }
-        .legend-items { display: grid; gap: 7px; }
+        .legend-items { display: grid; gap: 6px; }
         .legend-item { display: grid; grid-template-columns: 16px 1fr; align-items: center; gap: 8px; color: var(--ink-2); font-size: 11px; }
         .legend-swatch { width: 16px; height: 12px; border: 1px solid rgba(43, 42, 39, 0.14); border-radius: 4px; }
-        .legend-note { margin: 10px 0 0; color: var(--ink-3); font-size: 10px; line-height: 1.45; }
-    </style>
+
+        .rank-section { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--seg); }
+        .step-title { margin: 0 0 10px; color: var(--ink); font-size: 14px; font-weight: 700; }
+        .borough-rank { display: grid; gap: 6px; max-height: 300px; margin: 0; padding: 0; overflow-y: auto; list-style: none; scrollbar-width: thin; }
+        .rank-row { width: 100%; display: grid; grid-template-columns: 26px 1fr auto; align-items: center; gap: 10px; padding: 9px 12px; border: 1px solid var(--line-2); border-radius: 14px; background: #ffffff; color: var(--ink); font: inherit; text-align: left; cursor: pointer; transition: border-color 0.15s, box-shadow 0.15s; }
+        .rank-row:hover { border-color: #c9c3b6; }
+        .rank-row:focus-visible { outline: 2px solid var(--sage); outline-offset: 2px; }
+        .rank-row[aria-pressed="true"] { border-color: var(--ink); box-shadow: 0 4px 12px rgba(60, 50, 30, 0.08); }
+        .rank-num { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--seg); color: var(--ink-2); font-size: 11px; font-weight: 700; }
+        .rank-main { display: grid; gap: 6px; min-width: 0; }
+        .rank-name { overflow: hidden; font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+        .rank-bar { height: 4px; overflow: hidden; border-radius: 999px; background: var(--seg); }
+        .rank-bar span { display: block; height: 100%; border-radius: 999px; }
+        .rank-value { color: var(--ink-2); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+        /* 동네 카드 */
+        .borough-card { position: fixed; z-index: 3; left: 50%; bottom: 24px; transform: translateX(-50%); width: min(340px, calc(100vw - 32px)); padding: 16px 18px 14px; border: 1px solid var(--line); border-radius: 20px; background: rgba(255, 255, 255, 0.98); box-shadow: 0 12px 30px rgba(43, 42, 39, 0.18); }
+        .bc-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+        .bc-name { margin: 0; color: var(--ink); font-size: 18px; font-weight: 700; letter-spacing: -0.2px; }
+        .bc-close { flex: none; width: 28px; height: 28px; border: 0; border-radius: 50%; background: var(--seg); color: var(--ink-2); font: inherit; font-size: 16px; line-height: 1; cursor: pointer; }
+        .bc-level { display: flex; align-items: center; gap: 7px; margin: 8px 0 0; color: var(--ink); font-size: 13px; font-weight: 600; }
+        .bc-level::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--c, #bdbdbd); }
+        .bc-compare { margin: 4px 0 0; color: var(--ink-3); font-size: 12px; }
+        .bc-rows { display: grid; gap: 9px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--seg); }
+        .bc-row { display: grid; grid-template-columns: 40px 1fr; align-items: center; gap: 10px; }
+        .bc-row-label { color: var(--ink-3); font-size: 12px; }
+        .bc-row-label.is-active { color: var(--ink); font-weight: 700; }
+        .bc-track { height: 6px; overflow: hidden; border-radius: 999px; background: var(--seg); }
+        .bc-fill { display: block; height: 100%; border-radius: 999px; }
+        @media (max-width: 720px) { .borough-card { top: calc(var(--app-header-height) + 12px); bottom: auto; } }
+
+        /* 모든 메뉴 패널 공통 디자인: 너비·여백·모서리·제목·설명·섹션 제목을 같은 규칙으로 맞춘다 */
+        body aside.map-panel, body aside.accommodation-panel {
+            width: min(320px, calc(100vw - 32px));
+            padding: 22px 22px 18px;
+            border-radius: 20px;
+            box-shadow: 0 10px 30px rgba(43, 42, 39, 0.12);
+        }
+        body aside.map-panel h1, body aside.accommodation-panel h1 {
+            margin: 0 0 6px;
+            color: var(--ink);
+            font-weight: 700;
+            letter-spacing: -0.4px;
+        }
+        @media (min-width: 721px) {
+            body aside.map-panel h1, body aside.accommodation-panel h1 { font-size: 22px; }
+        }
+        body aside.map-panel .description, body aside.accommodation-panel .description {
+            margin: 0 0 18px;
+            color: var(--ink-2);
+            font-size: 12.5px;
+            line-height: 1.6;
+        }
+        body aside.map-panel .layer-hint { color: var(--ink-3); font-size: 12px; line-height: 1.6; }
+        body aside.map-panel .step-title,
+        body aside.map-panel .draw-list-title,
+        body aside.map-panel .restaurant-list-section h2,
+        body aside.accommodation-panel .step-title,
+        body aside.accommodation-panel .accommodation-list-section h2,
+        body aside.accommodation-results .accommodation-list-section h2 {
+            margin: 20px 0 10px;
+            color: var(--ink);
+            font-size: 14px;
+            font-weight: 700;
+        }
+        body aside.map-panel .restaurant-list-section h2 span,
+        body aside.accommodation-results .accommodation-list-section h2 span { color: var(--ink-3); font-weight: 400; }
+        #map-panel .sg-head h1 { font-size: 22px; }
+        #map-panel .sg-sub { margin: 0 0 18px; }
+        </style>
     <link rel="stylesheet" th:href="@{/css/mobile.css}">
 </head>
 <body data-active-menu="map" th:attr="data-layer-storage=${layerDatabaseStorage ? 'database' : 'memory'}">
 <header th:replace="~{fragments/navigation :: navigation('map')}"></header>
 <aside id="map-panel" class="map-panel" aria-label="안전한 동네" hidden>
-    <h1>안전한 동네</h1>
-    <p class="description">하나를 고르면 지도 색과 설명이 바뀌어요.</p>
+    <header class="sg-head">
+        <h1>안전한 동네</h1>
+        <p class="sg-sub">런던 동네를 기준별 색으로 비교해요</p>
+    </header>
 
-    <fieldset class="theme-list">
-        <legend>표시할 정보</legend>
-        <label class="layer-toggle" for="theme-safety">
-            <input id="theme-safety" type="checkbox" data-theme="safety" checked disabled>
-            치안사건률
-        </label>
-        <label class="layer-toggle" for="theme-accommodation">
-            <input id="theme-accommodation" type="checkbox" data-theme="accommodation" disabled>
-            숙소 중위 총가격
-        </label>
-        <label class="layer-toggle" for="theme-population">
-            <input id="theme-population" type="checkbox" data-theme="population" disabled>
-            인구밀도
-        </label>
-        <label class="layer-toggle" for="theme-greenspace">
-            <input id="theme-greenspace" type="checkbox" data-theme="greenspace" disabled>
-            공개녹지 면적비율
-        </label>
-    </fieldset>
+    <nav class="theme-tabs" role="group" aria-label="비교할 기준">
+        <button type="button" class="theme-tab" data-theme="safety" aria-pressed="true" disabled>치안</button>
+        <button type="button" class="theme-tab" data-theme="accommodation" aria-pressed="false" disabled>숙소 가격</button>
+        <button type="button" class="theme-tab" data-theme="population" aria-pressed="false" disabled>인구</button>
+        <button type="button" class="theme-tab" data-theme="greenspace" aria-pressed="false" disabled>녹지</button>
+    </nav>
 
-    <section id="legend" class="legend" aria-live="polite" hidden>
+    <section id="legend" class="legend" aria-label="색 기준" hidden>
         <h2 id="legend-heading" class="legend-heading"></h2>
         <div id="legend-items" class="legend-items"></div>
-        <p id="legend-note" class="legend-note"></p>
     </section>
 
     <section id="rank-section" class="rank-section" aria-labelledby="rank-heading" hidden>
@@ -104,6 +161,17 @@
         Contains National Statistics and OS data © Crown copyright and database right
     </div>
 </aside>
+
+<section id="borough-card" class="borough-card" aria-live="polite" hidden>
+    <div class="bc-top">
+        <h2 id="bc-name" class="bc-name"></h2>
+        <button type="button" id="bc-close" class="bc-close" aria-label="닫기">×</button>
+    </div>
+    <p id="bc-level" class="bc-level"></p>
+    <p id="bc-compare" class="bc-compare"></p>
+    <div id="bc-rows" class="bc-rows"></div>
+</section>
+
 <aside th:replace="~{custom-layer/panel :: panel}"></aside>
 <aside th:replace="~{restaurant/panel :: panel}"></aside>
 <aside th:replace="~{accommodation/panel :: panel}"></aside>
@@ -136,8 +204,7 @@
             levelProperty: "accommodationLevel",
             colors: ["#eff3ff", "#bdd7e7", "#6baed6", "#3182bd", "#08519c"],
             decimals: 2,
-            suffix: "",
-            note: "표본 5건 이상 LSOA만 표시 · 원본 스냅샷 시점 미상"
+            suffix: ""
         },
         safety: {
             heading: "인구 1,000명당 연간 범죄 발생",
@@ -145,8 +212,7 @@
             levelProperty: "safetyLevel",
             colors: ["#1a9850", "#91cf60", "#ffffbf", "#fc8d59", "#d73027"],
             decimals: 2,
-            suffix: "건",
-            note: "data.police.uk 2024년 12개월 · MPS와 City of London Police"
+            suffix: "건"
         },
         population: {
             heading: "인구밀도",
@@ -154,8 +220,7 @@
             levelProperty: "populationLevel",
             colors: ["#ffffb2", "#fecc5c", "#fd8d3c", "#f03b20", "#bd0026"],
             decimals: 0,
-            suffix: "명/km²",
-            note: "ONS 2024년 중간연도 인구 ÷ LSOA 면적"
+            suffix: "명/km²"
         },
         greenspace: {
             heading: "공개녹지 면적비율",
@@ -163,10 +228,17 @@
             levelProperty: "greenspaceLevel",
             colors: ["#edf8e9", "#bae4b3", "#74c476", "#31a354", "#006d2c"],
             decimals: 2,
-            suffix: "%",
-            note: "OS Open Greenspace 2026-04 · 일반화 경계에 따른 근사 면적"
+            suffix: "%"
         }
     };
+
+    const LEVEL_TEXT = {
+        safety: ["아주 안전해요", "안전한 편이에요", "보통이에요", "주의가 필요해요", "특히 주의해야 해요"],
+        accommodation: ["아주 저렴해요", "저렴한 편이에요", "보통이에요", "비싼 편이에요", "아주 비싸요"],
+        population: ["아주 한산해요", "한산한 편이에요", "보통이에요", "붐비는 편이에요", "아주 붐벼요"],
+        greenspace: ["녹지가 거의 없어요", "녹지가 적은 편이에요", "보통이에요", "녹지가 많은 편이에요", "녹지가 아주 많아요"]
+    };
+    const SHORT_LABEL = { safety: "치안", accommodation: "숙소", population: "인구", greenspace: "녹지" };
 
     async function initMap() {
         const map = new google.maps.Map(document.getElementById("map"), {
@@ -195,19 +267,26 @@
         });
         initRestaurants(map);
         initAccommodations(map);
+
         const legend = document.getElementById("legend");
         const legendHeading = document.getElementById("legend-heading");
         const legendItems = document.getElementById("legend-items");
-        const legendNote = document.getElementById("legend-note");
         const rankList = document.getElementById("borough-rank");
-        const status = document.getElementById("status");
-        let metadata;
-        let resumeTimer;
-        let activeTheme = "safety";
-        const rankings = {};
-        const rankHeading = document.getElementById("rank-heading");
         const rankSection = document.getElementById("rank-section");
-        const checkboxes = [...document.querySelectorAll("[data-theme]")];
+        const status = document.getElementById("status");
+        const boroughCard = document.getElementById("borough-card");
+        const bcName = document.getElementById("bc-name");
+        const bcLevel = document.getElementById("bc-level");
+        const bcCompare = document.getElementById("bc-compare");
+        const bcRows = document.getElementById("bc-rows");
+        const themeTabs = [...document.querySelectorAll(".theme-tab")];
+        let metadata;
+        let activeTheme = "safety";
+        let selectedBorough = null;
+        let lastFeatureClick = 0;
+        const rankings = {};
+        const boroughBounds = new Map();
+        const boroughFeatures = new Map();
 
         function formatValue(value, config = THEMES.safety) {
             return Number(value).toLocaleString("ko-KR", {
@@ -240,7 +319,6 @@
         function renderLegend(themeKey) {
             const config = THEMES[themeKey];
             legendHeading.textContent = config.heading;
-            legendNote.textContent = `${config.note} · 회색은 결측`;
             legendItems.replaceChildren();
             intervalLabels(themeKey).forEach((label, index) => {
                 const item = document.createElement("div");
@@ -281,31 +359,156 @@
                 return;
             }
             const config = THEMES[activeTheme];
+            const menu = document.body.dataset.activeMenu;
             // 맛집 보기에서는 음식점 아이콘이, AI 분석에서는 보라색 강조가 잘 보이도록 주제도를 옅게 한다
-            const fillOpacity = ["restaurant", "agent-chat"].includes(document.body.dataset.activeMenu) ? 0.3 : 0.5;
+            const fillOpacity = ["restaurant", "agent-chat"].includes(menu) ? 0.3 : 0.5;
             map.data.setStyle((feature) => {
                 const level = feature.getProperty(config.levelProperty);
+                const borough = feature.getProperty("borough");
+                const isSelected = borough === selectedBorough;
                 return {
                     fillColor: level ? config.colors[level - 1] : MISSING_COLOR,
-                    fillOpacity,
+                    // 카드로 고른 동네만 밝게 보인다
+                    fillOpacity: isSelected ? 0.85 : fillOpacity,
                     strokeColor: "#ffffff",
                     strokeOpacity: 0.5,
                     strokeWeight: 0.25,
-                    clickable: document.body.dataset.activeMenu === "accommodation"
+                    clickable: menu === "map" || menu === "accommodation"
                 };
             });
             syncMapDataVisibility();
+        }
+
+        function themeAverage(themeKey) {
+            const ranking = rankings[themeKey] || [];
+            if (ranking.length === 0) return null;
+            return ranking.reduce((sum, entry) => sum + entry.value, 0) / ranking.length;
+        }
+
+        function compareWithAverage(value, average) {
+            const ratio = value / average;
+            if (ratio < 0.95) return "낮아요";
+            if (ratio > 1.05) return "높아요";
+            return "비슷해요";
+        }
+
+        function renderRanking(themeKey) {
+            const ranking = rankings[themeKey] || [];
+            const config = THEMES[themeKey];
+            rankSection.hidden = ranking.length === 0;
+            rankList.replaceChildren();
+            ranking.forEach((entry, index) => {
+                const item = document.createElement("li");
+                const button = document.createElement("button");
+                button.type = "button";
+                button.className = "rank-row";
+                button.setAttribute("aria-pressed", String(selectedBorough === entry.name));
+
+                const num = document.createElement("span");
+                num.className = "rank-num";
+                num.textContent = String(index + 1);
+
+                const main = document.createElement("span");
+                main.className = "rank-main";
+                const name = document.createElement("span");
+                name.className = "rank-name";
+                name.textContent = entry.name;
+                const bar = document.createElement("span");
+                bar.className = "rank-bar";
+                const fill = document.createElement("span");
+                fill.style.width = `${entry.level * 20}%`;
+                fill.style.backgroundColor = config.colors[entry.level - 1];
+                bar.append(fill);
+                main.append(name, bar);
+
+                const value = document.createElement("span");
+                value.className = "rank-value";
+                value.textContent = `${formatValue(entry.value, config)}${config.suffix}`;
+
+                button.append(num, main, value);
+                button.addEventListener("click", () => toggleBorough(entry.name));
+                item.append(button);
+                rankList.append(item);
+            });
+        }
+
+        function renderCard() {
+            if (!selectedBorough || !metadata) {
+                boroughCard.hidden = true;
+                return;
+            }
+            bcName.textContent = selectedBorough;
+
+            const entry = (rankings[activeTheme] || []).find((item) => item.name === selectedBorough);
+            if (entry) {
+                const config = THEMES[activeTheme];
+                const average = themeAverage(activeTheme);
+                bcLevel.textContent = LEVEL_TEXT[activeTheme][entry.level - 1];
+                bcLevel.style.setProperty("--c", config.colors[entry.level - 1]);
+                bcCompare.textContent = `${SHORT_LABEL[activeTheme]} 기준으로 런던 평균보다 ${compareWithAverage(entry.value, average)}`;
+            } else {
+                bcLevel.textContent = "이 기준의 정보가 없어요";
+                bcLevel.style.setProperty("--c", MISSING_COLOR);
+                bcCompare.textContent = "";
+            }
+
+            bcRows.replaceChildren();
+            Object.keys(THEMES).forEach((key) => {
+                const other = (rankings[key] || []).find((item) => item.name === selectedBorough);
+                const row = document.createElement("div");
+                row.className = "bc-row";
+                const label = document.createElement("span");
+                label.className = key === activeTheme ? "bc-row-label is-active" : "bc-row-label";
+                label.textContent = SHORT_LABEL[key];
+                const track = document.createElement("span");
+                track.className = "bc-track";
+                const fill = document.createElement("span");
+                fill.className = "bc-fill";
+                fill.style.width = other ? `${other.level * 20}%` : "0%";
+                fill.style.backgroundColor = other ? THEMES[key].colors[other.level - 1] : MISSING_COLOR;
+                track.append(fill);
+                row.append(label, track);
+                bcRows.append(row);
+            });
+            boroughCard.hidden = false;
+        }
+
+        function refreshSelection() {
+            renderMapData();
+            renderCard();
+            if (rankSection.hidden === false) renderRanking(activeTheme);
+        }
+
+        function selectBorough(name, fit) {
+            selectedBorough = name;
+            if (fit) {
+                const bounds = boroughBounds.get(name);
+                if (bounds && !bounds.isEmpty()) map.fitBounds(bounds, 40);
+            }
+            refreshSelection();
+        }
+
+        function closeCard() {
+            if (selectedBorough === null) return;
+            selectedBorough = null;
+            refreshSelection();
+        }
+
+        function toggleBorough(name) {
+            if (selectedBorough === name) closeCard();
+            else selectBorough(name, true);
         }
 
         function applyTheme(themeKey) {
             renderMapData();
             renderLegend(themeKey);
             renderRanking(themeKey);
+            renderCard();
         }
 
         function selectTheme(themeKey) {
-            checkboxes.forEach((checkbox) => {
-                checkbox.checked = checkbox.dataset.theme === themeKey;
+            themeTabs.forEach((tab) => {
+                tab.setAttribute("aria-pressed", String(tab.dataset.theme === themeKey));
             });
             activeTheme = themeKey;
             applyTheme(themeKey);
@@ -322,23 +525,16 @@
 
         window.addEventListener("app:menu", () => {
             syncAgentHighlight();
+            if (document.body.dataset.activeMenu !== "map") selectedBorough = null;
             if (activeTheme && metadata) applyTheme(activeTheme);
             else renderMapData();
         });
         window.addEventListener("custom-layer:tab", renderMapData);
 
-        checkboxes.forEach((checkbox) => {
-            checkbox.addEventListener("change", () => {
-                if (checkbox.checked) {
-                    selectTheme(checkbox.dataset.theme);
-                } else if (activeTheme === checkbox.dataset.theme) {
-                    activeTheme = null;
-                    map.data.setMap(null);
-                    legend.hidden = true;
-                    rankSection.hidden = true;
-                }
-            });
+        themeTabs.forEach((tab) => {
+            tab.addEventListener("click", () => selectTheme(tab.dataset.theme));
         });
+        document.getElementById("bc-close").addEventListener("click", closeCard);
 
         async function loadSafetyData() {
             const response = await fetch("/data/london-lsoa-themes.json");
@@ -346,7 +542,6 @@
             return response.json();
         }
 
-        const boroughBounds = new Map();
         function extendBounds(bounds, coordinates) {
             if (typeof coordinates[0] === "number") {
                 bounds.extend({ lat: coordinates[1], lng: coordinates[0] });
@@ -356,15 +551,15 @@
         }
 
         // 동네 순위: 각 지표를 자치구 단위로 합산한 뒤 정렬한다.
-        // 숙소 가격은 LSOA 중위가격을 표본 수로 가중 평균한 근사값이다.
+        // 숙소 가격은 LSOA 중위가격을 숙소 수로 가중 평균한 근사값이다.
         const RANK = {
-            safety: { title: "안전한 곳부터", ascending: true, scale: 1000,
+            safety: { ascending: true, scale: 1000,
                 weight: (p) => (p.crimeCount == null || p.population == null) ? null : [p.crimeCount, p.population] },
-            accommodation: { title: "저렴한 곳부터", ascending: true, scale: 1,
+            accommodation: { ascending: true, scale: 1,
                 weight: (p) => (p.accommodationMedianPrice == null || !p.accommodationSampleCount) ? null : [p.accommodationMedianPrice * p.accommodationSampleCount, p.accommodationSampleCount] },
-            population: { title: "인구 많은 곳부터", ascending: false, scale: 1,
+            population: { ascending: false, scale: 1,
                 weight: (p) => (p.population == null || p.areaKm2 == null) ? null : [p.population, p.areaKm2] },
-            greenspace: { title: "녹지 많은 곳부터", ascending: false, scale: 1,
+            greenspace: { ascending: false, scale: 1,
                 weight: (p) => (p.greenspacePercent == null || p.areaKm2 == null) ? null : [p.greenspacePercent * p.areaKm2, p.areaKm2] }
         };
 
@@ -397,46 +592,6 @@
                 .sort((a, b) => (config.ascending ? a.value - b.value : b.value - a.value));
         }
 
-        const boroughFeatures = new Map();
-        function focusBorough(name) {
-            const bounds = boroughBounds.get(name);
-            if (bounds && !bounds.isEmpty()) map.fitBounds(bounds, 40);
-            rankList.querySelectorAll("button").forEach((button) => {
-                button.setAttribute("aria-pressed", String(button.dataset.borough === name));
-            });
-        }
-
-        function renderRanking(themeKey) {
-            const ranking = rankings[themeKey] || [];
-            const config = THEMES[themeKey];
-            rankSection.hidden = ranking.length === 0;
-            rankHeading.textContent = `동네 순위 · ${RANK[themeKey].title}`;
-            rankList.replaceChildren();
-            ranking.forEach((entry, index) => {
-                const item = document.createElement("li");
-                const button = document.createElement("button");
-                const num = document.createElement("span");
-                const dot = document.createElement("span");
-                const name = document.createElement("span");
-                const value = document.createElement("span");
-                button.type = "button";
-                button.dataset.borough = entry.name;
-                button.setAttribute("aria-pressed", "false");
-                num.className = "num";
-                num.textContent = String(index + 1);
-                dot.className = "chip";
-                dot.style.backgroundColor = config.colors[entry.level - 1];
-                name.className = "name";
-                name.textContent = entry.name;
-                value.className = "value";
-                value.textContent = `${formatValue(entry.value, config)}${config.suffix}`;
-                button.append(num, dot, name, value);
-                button.addEventListener("click", () => focusBorough(entry.name));
-                item.append(button);
-                rankList.append(item);
-            });
-        }
-
         try {
             const geojson = await loadSafetyData();
             metadata = geojson.metadata;
@@ -451,7 +606,7 @@
                 boroughBounds.set(borough, bounds);
             });
             Object.keys(THEMES).forEach((key) => { rankings[key] = buildRanking(geojson, key); });
-            checkboxes.forEach((checkbox) => checkbox.disabled = false);
+            themeTabs.forEach((tab) => tab.disabled = false);
             selectTheme("safety");
             status.hidden = true;
         } catch (error) {
@@ -461,23 +616,21 @@
             console.error(error);
         }
 
-        function suspendRendering() {
-            if (!activeTheme && !selectedRankingBorough) return;
-            clearTimeout(resumeTimer);
-            map.data.setMap(null);
-        }
-        function resumeRendering() {
-            clearTimeout(resumeTimer);
-            resumeTimer = setTimeout(() => {
-                syncMapDataVisibility();
-            }, 100);
-        }
-        map.addListener("zoom_changed", suspendRendering);
-        map.addListener("dragstart", suspendRendering);
-        map.addListener("idle", resumeRendering);
+        map.addListener("click", () => {
+            // 지역을 누른 직후의 지도 클릭은 카드를 닫지 않는다
+            if (Date.now() - lastFeatureClick < 50) return;
+            closeCard();
+        });
+
         map.data.addListener("click", (event) => {
-            if (document.body.dataset.activeMenu !== "accommodation") return;
+            const menu = document.body.dataset.activeMenu;
             const borough = event.feature.getProperty("borough");
+            if (menu === "map") {
+                lastFeatureClick = Date.now();
+                selectBorough(borough, false);
+                return;
+            }
+            if (menu !== "accommodation") return;
             const bounds = boroughBounds.get(borough);
             window.dispatchEvent(new CustomEvent("accommodation:borough-click", {
                 detail: { borough, bounds: bounds && !bounds.isEmpty() ? bounds.toJSON() : null }
@@ -524,7 +677,7 @@
             boroughTip.setPosition(event.latLng);
         });
         map.data.addListener("mousemove", (event) => {
-            if (hoveredBorough) boroughTip.setPosition(event.latLng);
+            if (hoveredBorough && document.body.dataset.activeMenu === "accommodation") boroughTip.setPosition(event.latLng);
         });
         map.data.addListener("mouseout", () => {
             highlightBorough(null);
