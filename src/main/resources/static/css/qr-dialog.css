@@ -1,0 +1,26 @@
+/* 모바일로 열기 QR 확대 카드. 시작 화면(entry.html)과 지도 화면(map.html)이 함께 쓴다.
+   색은 각 화면의 CSS 변수를 따르고, 변수가 없으면 시작 화면 값으로 그린다. */
+.qr-dialog {
+    padding: 20px;
+    border: none;
+    border-radius: 28px;
+    background: var(--surface, #ffffff);
+    box-shadow: 0 20px 60px rgba(34, 33, 30, 0.25);
+    text-align: center;
+    color: var(--ink, #22211e);
+}
+.qr-dialog::backdrop { background: rgba(34, 33, 30, 0.55); }
+.qr-dialog img {
+    display: block;
+    width: min(60vmin, 480px); height: min(60vmin, 480px);
+    margin: 0 auto;
+}
+.qr-dialog p { margin: 12px 0 0; font-size: 14px; color: var(--ink-2, #66635a); }
+.qr-dialog-close {
+    margin-top: 12px;
+    min-height: 40px; padding: 0 20px;
+    border: 1px solid var(--line, #e2dcd0); border-radius: 12px;
+    background: var(--surface, #ffffff); color: var(--ink, #22211e);
+    font: inherit; font-size: 14px; font-weight: 500; cursor: pointer;
+}
+.qr-dialog-close:hover { border-color: var(--sage, #3d6b4f); color: var(--sage, #3d6b4f); }

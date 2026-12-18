@@ -21,6 +21,13 @@
         <button type="button" data-menu="agent-chat" aria-controls="agent-chat-panel" th:attr="aria-pressed=${activeMenu == 'agent-chat'}">AI 분석</button>
     </nav>
     <div class="app-account">
+        <button type="button" class="app-qr-button" data-qr-open aria-label="모바일로 열기 QR 코드 보기" aria-haspopup="dialog" aria-controls="qrDialog">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/>
+                <path d="M14 14h3v3M21 14v.01M14 21h.01M17.5 21H21v-3.5"/>
+            </svg>
+            <span>QR</span>
+        </button>
         <th:block th:if="${loginId != null}">
             <span th:text="${nickname ?: loginId} + '님'"></span>
             <form th:action="@{/logout}" method="post" style="display:inline">

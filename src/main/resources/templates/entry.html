@@ -7,6 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" th:href="@{/css/qr-dialog.css}" href="/css/qr-dialog.css">
 <style>
 :root {
     --bg: #f5f2ec;
@@ -106,6 +107,25 @@ button.btn { font: inherit; cursor: pointer; }
     border: 1px solid var(--line-2);
 }
 .visual svg { width: 100%; height: 100%; display: block; }
+.visual { position: relative; }
+
+.qr-card {
+    position: absolute; right: 16px; bottom: 16px;
+    display: flex; align-items: center; gap: 12px;
+    padding: 8px 14px 8px 8px;
+    background: var(--surface);
+    border: 1px solid var(--line-2);
+    border-radius: 14px;
+    box-shadow: 0 6px 18px rgba(34, 33, 30, 0.12);
+    font: inherit; color: var(--ink); text-align: left;
+    cursor: zoom-in;
+    transition: box-shadow 0.15s, border-color 0.15s;
+}
+.qr-card:hover { border-color: var(--sage); box-shadow: 0 8px 22px rgba(34, 33, 30, 0.16); }
+.qr-card:focus-visible { outline: 2px solid var(--sage); outline-offset: 3px; }
+.qr-card img { width: 68px; height: 68px; display: block; border-radius: 6px; }
+.qr-card-title { display: block; font-size: 14px; font-weight: 700; line-height: 1.35; letter-spacing: -0.02em; }
+.qr-card-hint { display: block; margin-top: 2px; font-size: 12px; line-height: 1.5; color: var(--ink-3); }
 
 .track-wrap {
     overflow: hidden;
@@ -170,6 +190,7 @@ footer {
     .track-wrap { margin: 0 -20px; padding: 4px 20px 8px; }
     .card { flex-basis: 236px; }
     .visual { height: 180px; }
+    .qr-card { display: none; }
 }
 </style>
 </head>
@@ -219,8 +240,8 @@ footer {
                 </th:block>
             </div>
 
-            <div class="visual" aria-hidden="true">
-                <svg viewBox="0 0 520 320" preserveAspectRatio="xMidYMid slice">
+            <div class="visual">
+                <svg viewBox="0 0 520 320" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
                     <rect width="520" height="320" fill="#e6eee4"/>
                     <path d="M-10 90 C70 60 130 110 200 84 C260 60 300 100 360 80 L380 150 C330 190 280 170 220 200 C160 230 90 200 -10 230 Z" fill="#d6e4d7"/>
                     <path d="M360 80 C420 60 470 90 530 70 L530 180 C480 200 430 170 380 150 Z" fill="#cddfcf"/>
@@ -235,8 +256,17 @@ footer {
                     <circle cx="180" cy="210" r="4" fill="#8fb497"/>
                     <g transform="translate(330 118)"><circle r="15" fill="#c27a3a" stroke="#ffffff" stroke-width="3"/><g transform="translate(-7.2 -7.2) scale(0.6)" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></g></g>
                 </svg>
+                <button type="button" class="qr-card" id="qrOpen" data-qr-open aria-haspopup="dialog" aria-controls="qrDialog">
+                    <img th:src="@{/images/entry/qr-mobile.png}" src="/images/entry/qr-mobile.png" alt="모바일에서 SafeStay London을 여는 QR 코드">
+                    <span>
+                        <span class="qr-card-title">모바일로 열기</span>
+                        <span class="qr-card-hint">카메라로 QR을 찍어 보세요</span>
+                    </span>
+                </button>
             </div>
         </section>
+
+        <dialog th:replace="~{fragments/qr-dialog :: dialog}"></dialog>
 
         <div class="track-wrap">
             <div class="track" id="track">
@@ -277,6 +307,7 @@ footer {
     <footer>GLA · data.police.uk · ONS · Kaggle Airbnb</footer>
 </div>
 
+<script th:src="@{/js/qr-dialog.js}" src="/js/qr-dialog.js"></script>
 <script>
 (function () {
     var wrap = document.querySelector(".track-wrap");
