@@ -1,0 +1,35 @@
+/* 안드로이드 네이버 앱 내장 브라우저(네이버 렌즈로 QR을 찍어 열 때) 보정.
+ * 이 브라우저는 주소창을 페이지 위에 겹쳐 그려서 맨 위 약 47px이 가려진다(지도 화면은 스크롤로도 접히지 않음).
+ * html.is-naver-inapp 클래스는 entry.html·map.html <head>의 인라인 스크립트가 UA(Android + NAVER(inapp)를 보고 붙인다.
+ * 클래스가 없는 브라우저(크롬, 삼성 인터넷, 사파리, iOS 네이버 앱, PC)에는 아래 규칙이 하나도 적용되지 않는다.
+ *
+ * 가려지는 높이를 조정하려면 아래 --inapp-top-inset 숫자 하나만 바꾼다. */
+html.is-naver-inapp { --inapp-top-inset: 48px; }
+
+/* 공통(첫 화면·지도 화면): 페이지 전체를 주소창 높이만큼 아래로 내린다.
+ * body는 box-sizing: border-box라 지도 화면의 height: 100%와 첫 화면의 min-height: 100vh 안에 여백이 포함되어
+ * 전체 높이는 그대로이고 세로 스크롤이 생기지 않는다. */
+html.is-naver-inapp body { padding-top: var(--inapp-top-inset); }
+
+/* 지도 화면: 내린 만큼 생긴 위쪽 띠를 헤더 배경색(흰색)으로 채운다.
+ * #map 높이 calc(100% - 헤더)는 body 내용 영역 기준이라 따로 고칠 필요가 없다. */
+html.is-naver-inapp body[data-active-menu] { background: #ffffff; }
+
+/* 지도 화면, 넓은 화면(태블릿 등): 위쪽 기준으로 놓이는 고정 패널을 함께 내린다 */
+@media (min-width: 721px) {
+    html.is-naver-inapp body .map-panel,
+    html.is-naver-inapp body aside.accommodation-results {
+        top: calc(var(--app-header-height) + var(--inapp-top-inset) + 16px);
+        max-height: calc(100vh - var(--app-header-height) - var(--inapp-top-inset) - 32px);
+    }
+}
+
+/* 지도 화면, 모바일(720px 이하): 바텀시트 최대 높이와 위쪽에 뜨는 동네 카드를 맞춘다.
+ * 접힌 시트(.is-collapsed)의 높이 92px은 건드리지 않는다. */
+@media (max-width: 720px) {
+    html.is-naver-inapp body aside.map-panel:not(.is-collapsed) {
+        max-height: min(58vh, calc(100% - var(--app-header-height) - var(--inapp-top-inset) - 40px));
+        max-height: min(58dvh, calc(100dvh - var(--app-header-height) - var(--inapp-top-inset) - 40px));
+    }
+    html.is-naver-inapp body .borough-card { top: calc(var(--app-header-height) + var(--inapp-top-inset) + 12px); }
+}
