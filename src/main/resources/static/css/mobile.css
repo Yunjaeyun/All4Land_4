@@ -3,7 +3,9 @@
 .sheet-handle, .acc-switch { display: none; }
 
 @media (max-width: 720px) {
-    aside.map-panel {
+    /* map.html의 데스크톱 패널 규칙(body aside.map-panel 너비 320px, #map-panel 너비 300px)이
+       모바일 시트를 덮지 않도록 특이도를 그 이상으로 맞춘다. 이 파일이 뒤에 읽히므로 같은 특이도면 여기 값이 이긴다. */
+    body aside.map-panel, body aside#map-panel {
         top: auto;
         right: 0;
         bottom: 0;
@@ -17,9 +19,9 @@
         box-shadow: 0 -6px 24px rgba(43, 42, 39, 0.16);
         transition: max-height 0.2s ease;
     }
-    aside.map-panel.is-collapsed { max-height: 92px; overflow: hidden; }
-    aside.map-panel h1 { font-size: 18px; }
-    aside.map-panel .description { margin-bottom: 12px; }
+    body aside.map-panel.is-collapsed { max-height: 92px; overflow: hidden; }
+    body aside.map-panel h1 { font-size: 18px; }
+    body aside.map-panel .description { margin-bottom: 12px; }
 
     .sheet-handle {
         position: sticky;
