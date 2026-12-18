@@ -100,6 +100,11 @@
         if (item) setCollapsed(item.closest("aside.map-panel"), true);
     });
 
+    // 안전한 동네: 지도나 순위에서 동네를 고르면 시트를 접어 지도와 동네 카드가 보이게 한다
+    window.addEventListener("safety:borough-select", () => {
+        if (mobile.matches) setCollapsed(document.getElementById("map-panel"), true);
+    });
+
     // 맛집 추가: 위치를 고르는 동안 시트를 접고, 입력 폼이 열리면 다시 펼친다
     const restaurantPanel = document.getElementById("restaurant-panel");
     const restaurantForm = document.getElementById("restaurant-form");
