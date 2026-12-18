@@ -3,6 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- 안드로이드 네이버 앱 내장 브라우저는 주소창이 페이지 위쪽을 덮는다: 첫 그리기 전에 클래스를 붙여 /css/naver-inapp.css가 내리게 한다 -->
+    <script>if (/Android/i.test(navigator.userAgent) && /NAVER\(inapp/i.test(navigator.userAgent)) document.documentElement.classList.add("is-naver-inapp");</script>
     <meta name="_csrf" th:content="${_csrf.token}">
 <meta name="_csrf_header" th:content="${_csrf.headerName}">
     <title>SafeStay London · 안전한 동네</title>
@@ -130,6 +132,7 @@
         #map-panel .sg-sub { margin: 0 0 18px; }
         </style>
     <link rel="stylesheet" th:href="@{/css/mobile.css}">
+    <link rel="stylesheet" th:href="@{/css/naver-inapp.css}">
 </head>
 <body data-active-menu="map" th:attr="data-layer-storage=${layerDatabaseStorage ? 'database' : 'memory'}">
 <header th:replace="~{fragments/navigation :: navigation('map')}"></header>
