@@ -492,6 +492,8 @@
                 if (bounds && !bounds.isEmpty()) map.fitBounds(bounds, 40);
             }
             refreshSelection();
+            // 모바일에서는 mobile.js가 이 신호를 받아 시트를 접어 지도와 동네 카드를 보여 준다
+            window.dispatchEvent(new CustomEvent("safety:borough-select", { detail: { borough: name } }));
         }
 
         function closeCard() {

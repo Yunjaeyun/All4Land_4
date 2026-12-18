@@ -19,7 +19,10 @@
         box-shadow: 0 -6px 24px rgba(43, 42, 39, 0.16);
         transition: max-height 0.2s ease;
     }
-    body aside.map-panel.is-collapsed { max-height: 92px; overflow: hidden; }
+    /* 접힌 시트. #map-panel(안전한 동네)은 위 body aside#map-panel 규칙의 특이도가 더 높아 id를 함께 적어야 접힌다 */
+    body aside.map-panel.is-collapsed, body aside#map-panel.is-collapsed { max-height: 92px; overflow: hidden; }
+    /* 안전한 동네가 접혀 있을 때는 설명 줄을 숨겨 주제 탭(치안·숙소 가격·인구·녹지)이 보이게 한다 */
+    body aside#map-panel.is-collapsed .sg-head { display: none; }
     body aside.map-panel h1 { font-size: 18px; }
     body aside.map-panel .description { margin-bottom: 12px; }
 
