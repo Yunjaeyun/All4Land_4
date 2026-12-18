@@ -7,6 +7,7 @@
 <meta name="_csrf_header" th:content="${_csrf.headerName}">
     <title>SafeStay London · 안전한 동네</title>
     <link rel="stylesheet" th:href="@{/css/navigation.css}">
+    <link rel="stylesheet" th:href="@{/css/qr-dialog.css}">
     <link rel="stylesheet" th:href="@{/css/custom-layer/panel.css}">
     <link rel="stylesheet" th:href="@{/css/restaurant/panel.css}">
     <link rel="stylesheet" th:href="@{/css/accommodation/panel.css}">
@@ -132,6 +133,7 @@
 </head>
 <body data-active-menu="map" th:attr="data-layer-storage=${layerDatabaseStorage ? 'database' : 'memory'}">
 <header th:replace="~{fragments/navigation :: navigation('map')}"></header>
+<dialog th:replace="~{fragments/qr-dialog :: dialog}"></dialog>
 <aside id="map-panel" class="map-panel" aria-label="안전한 동네" hidden>
     <header class="sg-head">
         <h1>안전한 동네</h1>
@@ -194,6 +196,7 @@
 <script th:src="@{/js/agent-chat/report.js}"></script>
 <script th:src="@{/js/agent-chat/chat.js}"></script>
 <script th:src="@{/js/mobile.js}"></script>
+<script th:src="@{/js/qr-dialog.js}"></script>
 
 <script>
     const MISSING_COLOR = "#bdbdbd";

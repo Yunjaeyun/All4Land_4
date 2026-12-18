@@ -46,11 +46,17 @@
 .app-account form { margin: 0; }
 .app-account form button { height: 40px; padding: 0 14px; border: 1px solid #dcd5c8; border-radius: 12px; background: #ffffff; color: #6e6a60; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
 .app-account form button:hover { border-color: #3d6b4f; color: #2b2a27; }
+/* 모바일로 열기 QR 버튼: 로그아웃 버튼과 같은 모양. 누르면 /css/qr-dialog.css의 확대 카드가 열린다. */
+.app-account .app-qr-button { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px; border: 1px solid #dcd5c8; border-radius: 12px; background: #ffffff; color: #6e6a60; font: inherit; font-size: 13px; font-weight: 700; letter-spacing: 0.02em; cursor: pointer; }
+.app-account .app-qr-button:hover { border-color: #3d6b4f; color: #2b2a27; }
+.app-account .app-qr-button:focus-visible { outline: 2px solid #3d6b4f; outline-offset: 2px; }
+.app-account .app-qr-button svg { flex: none; }
 @media (max-width: 720px) {
     .app-account { gap: 8px; padding-right: 12px; }
     .app-account > span { display: none; }
     .app-account > a { height: 34px; padding: 0 12px; font-size: 13px; }
     .app-account form button { height: 34px; padding: 0 10px; font-size: 12px; }
+    .app-account .app-qr-button { display: none; }
 }
 
 /* 로고 영역은 링크(시작 화면으로 이동) */

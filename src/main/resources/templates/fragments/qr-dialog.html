@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!-- 모바일로 열기 QR 확대 카드. 스타일은 /css/qr-dialog.css, 동작은 /js/qr-dialog.js -->
+<dialog class="qr-dialog" id="qrDialog" aria-label="모바일로 열기 QR 코드 크게 보기" th:fragment="dialog">
+    <img th:src="@{/images/entry/qr-mobile.png}" src="/images/entry/qr-mobile.png" alt="모바일에서 SafeStay London을 여는 QR 코드(확대)">
+    <p>휴대폰 카메라로 찍어 보세요</p>
+    <button type="button" class="qr-dialog-close" data-qr-close>닫기</button>
+</dialog>
+</body>
+</html>
